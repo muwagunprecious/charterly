@@ -2,15 +2,20 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Scale, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { useCompare } from "@/components/providers/compare-provider";
 import { useDemoStore } from "@/components/providers/demo-store-provider";
-import { Badge, Button, Card, EmptyState, VerificationBadge } from "@/components/ui/primitives";
+import { Badge, Button, Card, VerificationBadge } from "@/components/ui/primitives";
 import { formatAskingRange, formatNumberCompact, formatUsdCompact } from "@/lib/utils";
 
 export default function ComparePage() {
-  const { items, removeItem, clearAll } = useCompare();
+  const { items, toggleItem, removeItem, clearAll, isSelected } = useCompare();
   const { businesses } = useDemoStore();
+
+  const activeCatalog = React.useMemo(
+    () => businesses.filter((b) => b.listingStatus === "ACTIVE"),
+    [businesses]
+  );
 
   const activeRows = React.useMemo(
     () =>
@@ -57,18 +62,73 @@ export default function ComparePage() {
       </div>
 
       {activeRows.length === 0 ? (
-        <div className="mt-8">
-          <EmptyState
-            icon={Scale}
-            title="No businesses selected for comparison"
-            description="Check the Compare option on up to three business cards in the marketplace to benchmark revenue, profit, valuation multiples, and data room readiness."
-            action={
-              <Link href="/businesses">
-                <Button>Browse listings</Button>
-              </Link>
-            }
-          />
-        </div>
+        <Card className="mt-8 p-6 sm:p-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-[var(--foreground)]">
+                Select up to 3 licensed businesses to benchmark
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+                Choose any businesses below to populate the side-by-side financial and regulatory
+                comparison table, or click <strong className="text-[var(--foreground)]">+ Compare</strong>{" "}
+                from the marketplace.
+              </p>
+            </div>
+            <Link href="/businesses">
+              <Button variant="outline" size="sm">
+                Browse full marketplace
+              </Button>
+            </Link>
+          </div>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {activeCatalog.map((b) => {
+              const selected = isSelected(b.listingId);
+              return (
+                <button
+                  key={b.listingId}
+                  type="button"
+                  onClick={() =>
+                    toggleItem({
+                      listingId: b.listingId,
+                      slug: b.slug,
+                      name: b.name,
+                      countryName: b.countryName,
+                      categoryName: b.categoryName,
+                    })
+                  }
+                  className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-colors ${
+                    selected
+                      ? "border-[#0b5cff] bg-[#eef2ff] dark:bg-[#1e2f5c]/40"
+                      : "border-[var(--border)] bg-[var(--surface)] hover:border-[#0b5cff]"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-[var(--foreground)]">{b.name}</p>
+                      <span
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                          selected
+                            ? "bg-[#0b5cff] text-white"
+                            : "border border-[#cbd5e1] bg-white text-[#0b5cff] dark:border-slate-700 dark:bg-slate-800"
+                        }`}
+                      >
+                        {selected ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      {b.countryName} · {b.categoryName}
+                    </p>
+                  </div>
+                  <p className="mt-3 tabular-nums text-xs font-medium text-[var(--foreground)]">
+                    Rev {formatUsdCompact(b.annualRevenueUsd)} ·{" "}
+                    {formatAskingRange(b.askingPriceMinUsd, b.askingPriceMaxUsd)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
       ) : (
         <Card className="mt-6 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
@@ -220,6 +280,51 @@ export default function ComparePage() {
           </table>
         </Card>
       )}
+
+      {activeRows.length > 0 && activeRows.length < 3 ? (
+        <Card className="mt-6 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">
+                Add another institution ({3 - activeRows.length} slot{3 - activeRows.length === 1 ? "" : "s"} remaining)
+              </h2>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                Click any business below to add it directly to the comparison columns above.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {activeCatalog
+              .filter((b) => !isSelected(b.listingId))
+              .map((b) => (
+                <button
+                  key={b.listingId}
+                  type="button"
+                  onClick={() =>
+                    toggleItem({
+                      listingId: b.listingId,
+                      slug: b.slug,
+                      name: b.name,
+                      countryName: b.countryName,
+                      categoryName: b.categoryName,
+                    })
+                  }
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-left transition-colors hover:border-[#0b5cff]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                      {b.name}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                      {b.countryName} · {formatAskingRange(b.askingPriceMinUsd, b.askingPriceMaxUsd)}
+                    </p>
+                  </div>
+                  <Plus className="h-4 w-4 shrink-0 text-[#0b5cff]" />
+                </button>
+              ))}
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

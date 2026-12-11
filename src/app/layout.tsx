@@ -8,6 +8,7 @@ import { DemoStoreProvider } from "@/components/providers/demo-store-provider";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { FloatingActions } from "@/components/layout/floating-actions";
+import { CompareDock } from "@/components/marketplace/compare-dock";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -45,6 +46,7 @@ export default function RootLayout({
               <SiteHeader />
               <main className="flex-1">{children}</main>
               <SiteFooter />
+              <CompareDock />
               <FloatingActions />
               <Toaster richColors position="top-right" />
             </CompareProvider>

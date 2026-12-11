@@ -87,15 +87,17 @@ export function SiteHeader() {
           </div>
 
           <div className="hidden items-center gap-2.5 md:flex">
-            {compareItems.length > 0 ? (
-              <Link
-                href="/compare"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-xs font-medium text-white hover:border-white/50"
-              >
-                <Scale className="h-3.5 w-3.5 text-[#0b5cff]" />
-                Compare ({compareItems.length}/3)
-              </Link>
-            ) : null}
+            <Link
+              href="/compare"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                compareItems.length > 0
+                  ? "border-[#0b5cff] bg-[#0b5cff] text-white hover:bg-[#0046d5]"
+                  : "border-white/25 bg-white/5 text-white/90 hover:border-white/55 hover:text-white"
+              }`}
+            >
+              <Scale className={`h-3.5 w-3.5 ${compareItems.length > 0 ? "text-white" : "text-[#608aff]"}`} />
+              Compare ({compareItems.length}/3)
+            </Link>
 
             {user ? (
               <>
@@ -149,15 +151,17 @@ export function SiteHeader() {
           </div>
 
           <div className="flex items-center gap-2 md:hidden">
-            {compareItems.length > 0 ? (
-              <Link
-                href="/compare"
-                className="inline-flex items-center gap-1 rounded-full border border-white/25 px-2.5 py-1 text-xs font-medium text-white"
-              >
-                <Scale className="h-3 w-3 text-[#0b5cff]" />
-                {compareItems.length}
-              </Link>
-            ) : null}
+            <Link
+              href="/compare"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                compareItems.length > 0
+                  ? "border-[#0b5cff] bg-[#0b5cff] text-white"
+                  : "border-white/25 text-white/90"
+              }`}
+            >
+              <Scale className="h-3 w-3" />
+              {compareItems.length}/3
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}
@@ -190,6 +194,14 @@ export function SiteHeader() {
                   {item.label}
                 </Link>
               ))}
+              <Link
+                href="/compare"
+                onClick={() => setMobileOpen(false)}
+                className="inline-flex items-center gap-2 py-1.5 text-sm font-medium text-white/90"
+              >
+                <Scale className="h-4 w-4 text-[#608aff]" />
+                Compare listings ({compareItems.length}/3)
+              </Link>
               <hr className="border-white/10" />
               {user ? (
                 <>

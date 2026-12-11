@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, CheckSquare, Globe2, Square } from "lucide-react";
+import { ArrowRight, Check, Globe2, Plus, Scale } from "lucide-react";
 import { useCompare } from "@/components/providers/compare-provider";
 import { CitySkylineVisual } from "@/components/marketplace/city-skyline-visual";
 import { formatAskingRange, formatUsdCompact } from "@/lib/utils";
@@ -41,13 +41,13 @@ export function ListingCard({ listing }: { listing: DemoBusiness }) {
             </p>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a] dark:text-slate-200">
-              <Globe2 className="h-4 w-4 text-[#475569] dark:text-slate-400" />
-              {listing.countryRegion}, {listing.countryName}
-            </span>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0]/80 pt-3.5 text-xs dark:border-slate-700/70">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a] dark:text-slate-200">
+                <Globe2 className="h-3.5 w-3.5 text-[#475569] dark:text-slate-400" />
+                {listing.countryRegion}, {listing.countryName}
+              </span>
 
-            <div className="flex items-center gap-3.5">
               {listing.verificationStatus === "VERIFIED" ? (
                 <span className="inline-flex items-center gap-1 font-medium text-[#047857] dark:text-emerald-400">
                   <Check className="h-3.5 w-3.5" />
@@ -55,10 +55,12 @@ export function ListingCard({ listing }: { listing: DemoBusiness }) {
                 </span>
               ) : (
                 <span className="font-medium text-[#b45309] dark:text-amber-400">
-                  Pending verification
+                  Pending review
                 </span>
               )}
+            </div>
 
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -70,15 +72,36 @@ export function ListingCard({ listing }: { listing: DemoBusiness }) {
                     categoryName: listing.categoryName,
                   })
                 }
-                className="inline-flex items-center gap-1.5 font-medium text-[#475569] hover:text-[#0f172a] dark:text-slate-400 dark:hover:text-white"
+                aria-pressed={selected}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  selected
+                    ? "border-[#0b5cff] bg-[#0b5cff] text-white hover:bg-[#0046d5]"
+                    : "border-[#cbd5e1] bg-white text-[#0f172a] hover:border-[#0b5cff] hover:text-[#0b5cff] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-[#608aff]"
+                }`}
               >
                 {selected ? (
-                  <CheckSquare className="h-4 w-4 text-[#0b5cff]" />
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Added to compare
+                  </>
                 ) : (
-                  <Square className="h-4 w-4" />
+                  <>
+                    <Plus className="h-3.5 w-3.5 text-[#0b5cff]" />
+                    Compare
+                  </>
                 )}
-                Compare
               </button>
+
+              {selected ? (
+                <Link
+                  href="/compare"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#0f172a] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1e293b] dark:bg-white dark:text-[#0f172a]"
+                >
+                  <Scale className="h-3 w-3" />
+                  Open
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              ) : null}
             </div>
           </div>
         </div>

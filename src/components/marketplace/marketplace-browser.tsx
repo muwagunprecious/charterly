@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Scale, Search, SlidersHorizontal, X } from "lucide-react";
+import { useCompare } from "@/components/providers/compare-provider";
 import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { ListingCard } from "./listing-card";
 import { Button, Card, EmptyState, Input, Select } from "@/components/ui/primitives";
@@ -10,6 +12,7 @@ import { Button, Card, EmptyState, Input, Select } from "@/components/ui/primiti
 export function MarketplaceBrowser() {
   const searchParams = useSearchParams();
   const { businesses, countries, categories } = useDemoStore();
+  const { items: compareItems } = useCompare();
 
   const [q, setQ] = React.useState(searchParams.get("q") ?? "");
   const [country, setCountry] = React.useState(searchParams.get("country") ?? "ALL");
@@ -206,11 +209,28 @@ export function MarketplaceBrowser() {
           />
         </div>
       ) : (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          {filtered.map((listing) => (
-            <ListingCard key={listing.listingId} listing={listing} />
-          ))}
-        </div>
+        <>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-xs text-[#475569] dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
+            <span className="inline-flex items-center gap-2">
+              <Scale className="h-3.5 w-3.5 text-[#0b5cff]" />
+              <span>
+                Select <strong className="font-semibold text-[var(--foreground)]">+ Compare</strong>{" "}
+                on up to 3 cards ({compareItems.length}/3 selected).
+              </span>
+            </span>
+            <Link
+              href="/compare"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0b5cff] px-3 py-1 font-semibold text-white transition-colors hover:bg-[#0046d5]"
+            >
+              Open compare ({compareItems.length}/3)
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-6 lg:grid-cols-2">
+            {filtered.map((listing) => (
+              <ListingCard key={listing.listingId} listing={listing} />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
