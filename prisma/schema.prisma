@@ -1,0 +1,1030 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUYER
+  SELLER
+  PROFESSIONAL
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  INFO_REQUESTED
+  VERIFIED
+  REJECTED
+}
+
+enum ListingStatus {
+  DRAFT
+  SUBMITTED
+  ACTIVE
+  PAUSED
+  UNDER_OFFER
+  CLOSED
+  ARCHIVED
+}
+
+enum LicenceStatus {
+  ACTIVE_GOOD_STANDING
+  ACTIVE_WITH_CONDITIONS
+  PROVISIONAL
+  RENEWAL_PENDING
+  SUSPENDED
+}
+
+enum VerificationTier {
+  SELLER_SUBMITTED
+  ADMIN_REVIEWED
+  INDEPENDENTLY_VERIFIED
+}
+
+enum NdaStatus {
+  PENDING_SELLER_REVIEW
+  APPROVED_AWAITING_SIGNATURE
+  SIGNED_ACTIVE
+  REJECTED
+  EXPIRED
+  REVOKED
+}
+
+enum OfferStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CLARIFICATION_REQUESTED
+  COUNTERED
+  ACCEPTED_FOR_DISCUSSION
+  REJECTED
+  WITHDRAWN
+}
+
+enum DealStructure {
+  FULL_SHARE_PURCHASE
+  MAJORITY_ACQUISITION
+  MINORITY_INVESTMENT
+  ASSET_ACQUISITION
+  OTHER_PROPOSED
+}
+
+enum DataRoomCategory {
+  CORPORATE_DOCUMENTS
+  REGULATORY_DOCUMENTS
+  FINANCIAL_STATEMENTS
+  TAX_DOCUMENTS
+  COMPLIANCE_AML_KYC
+  OPERATIONS
+  SHAREHOLDER_INFORMATION
+  CUSTOMER_MERCHANT_INFO
+  CONTRACTS_INTEGRATIONS
+  ADDITIONAL_DOCUMENTS
+}
+
+enum EmploymentType {
+  FULL_TIME
+  CONTRACT
+  HYBRID
+  REMOTE
+  ADVISORY
+}
+
+enum JobStatus {
+  OPEN
+  PAUSED
+  CLOSED
+  REMOVED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEWING
+  REJECTED
+  WITHDRAWN
+}
+
+enum NotificationType {
+  SYSTEM
+  VERIFICATION
+  NDA
+  DATA_ROOM
+  OFFER
+  JOB
+  MESSAGE
+}
+
+model User {
+  id                  String        @id @default(uuid()) @db.Uuid
+  email               String        @unique
+  passwordHash        String
+  fullName            String
+  phone               String?
+  role                UserRole      @default(BUYER)
+  status              AccountStatus @default(ACTIVE)
+  emailVerifiedAt     DateTime?
+  mfaEnabled          Boolean       @default(false)
+  mfaSecret           String?
+  avatarUrl           String?
+  lastLoginAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  deletedAt           DateTime?
+
+  profile             UserProfile?
+  buyerProfile        BuyerProfile?
+  sellerProfile       SellerProfile?
+  professionalProfile ProfessionalProfile?
+  sessions            Session[]
+  emailVerifications  EmailVerificationToken[]
+  passwordResets      PasswordResetToken[]
+  orgMemberships      OrganizationMember[]
+  ownedBusinesses     Business[]                @relation("BusinessOwner")
+  ndaRequests         NdaRequest[]              @relation("BuyerNdaRequests")
+  ndaReviews          NdaRequest[]              @relation("SellerNdaReviews")
+  ndaSignatures       NdaSignature[]
+  dataRoomAccesses    DataRoomAccess[]
+  dataRoomAccessLogs  DataRoomAccessLog[]
+  uploadedDocuments   DataRoomDocument[]
+  submittedOffers     Offer[]                   @relation("BuyerOffers")
+  offerRevisions      OfferRevision[]
+  negotiationMessages NegotiationMessage[]
+  savedBusinesses     SavedBusiness[]
+  comparisonGroups    ComparisonGroup[]
+  postedJobs          Job[]
+  jobApplications     JobApplication[]
+  notifications       Notification[]
+  notificationPref    NotificationPreference?
+  verifications       VerificationRecord[]      @relation("VerifierAdmin")
+  auditLogs           AuditLog[]
+  reportsSubmitted    Report[]                  @relation("ReportSubmitter")
+  reportsReviewed     Report[]                  @relation("ReportReviewer")
+
+  @@index([role, status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserProfile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  jobTitle    String?
+  companyName String?
+  countryCode String?
+  city        String?
+  bio         String?
+  linkedinUrl String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model Organization {
+  id                 String             @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String             @unique
+  registrationNumber String?
+  countryCode        String
+  website            String?
+  organizationType   String             @default("FINANCIAL_INSTITUTION")
+  verificationStatus VerificationStatus @default(PENDING_VERIFICATION)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  members    OrganizationMember[]
+  businesses Business[]
+  jobs       Job[]
+
+  @@index([countryCode])
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  orgRole        String   @default("MEMBER")
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("organization_members")
+}
+
+model RoleDefinition {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        UserRole         @unique
+  name        String
+  description String
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique
+  description String
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String         @db.Uuid
+  permissionId String         @db.Uuid
+  role         RoleDefinition @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission     @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model BuyerProfile {
+  id                    String             @id @default(uuid()) @db.Uuid
+  userId                String             @unique @db.Uuid
+  entityName            String
+  entityType            String
+  jurisdiction          String
+  aumOrCapitalRange     String?
+  targetCountries       String[]
+  targetLicenceTypes    String[]
+  fundingSource         String?
+  regulatoryExperience  String?
+  kycStatus             VerificationStatus @default(PENDING_VERIFICATION)
+  verifiedAt            DateTime?
+  verificationNotes     String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("buyer_profiles")
+}
+
+model SellerProfile {
+  id                  String             @id @default(uuid()) @db.Uuid
+  userId              String             @unique @db.Uuid
+  companyLegalName    String
+  registrationNumber  String?
+  jurisdiction        String
+  representativeTitle String?
+  kybStatus           VerificationStatus @default(PENDING_VERIFICATION)
+  verifiedAt          DateTime?
+  verificationNotes   String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("seller_profiles")
+}
+
+model ProfessionalProfile {
+  id             String             @id @default(uuid()) @db.Uuid
+  userId         String             @unique @db.Uuid
+  companyName    String
+  companyType    String             @default("LICENSED_INSTITUTION")
+  website        String?
+  countryCode    String?
+  employerStatus VerificationStatus @default(PENDING_VERIFICATION)
+  verifiedAt     DateTime?
+  headline       String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("professional_profiles")
+}
+
+model Country {
+  id                          String   @id @default(uuid()) @db.Uuid
+  code                        String   @unique
+  name                        String   @unique
+  region                      String
+  currencyCode                String
+  changeOfControlFramework    String
+  typicalApprovalWindowMonths String
+  foreignOwnershipNotes       String?
+  isSupported                 Boolean  @default(true)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  regulators Regulator[]
+  businesses Business[]
+
+  @@map("countries")
+}
+
+model Regulator {
+  id                     String   @id @default(uuid()) @db.Uuid
+  countryId              String   @db.Uuid
+  name                   String
+  shortName              String
+  website                String?
+  changeOfControlRules   String
+  statutoryNoticeDays    Int?
+  publicRegistryUrl      String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  country  Country   @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  licences Licence[]
+
+  @@unique([countryId, shortName])
+  @@map("regulators")
+}
+
+model BusinessCategory {
+  id          String     @id @default(uuid()) @db.Uuid
+  slug        String     @unique
+  name        String     @unique
+  description String
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  businesses Business[]
+
+  @@map("business_categories")
+}
+
+model Business {
+  id                   String             @id @default(uuid()) @db.Uuid
+  slug                 String             @unique
+  ownerId              String             @db.Uuid
+  organizationId       String?            @db.Uuid
+  countryId            String             @db.Uuid
+  categoryId           String             @db.Uuid
+  name                 String
+  legalName            String
+  website              String?
+  yearEstablished      Int
+  headquartersCity     String?
+  summary              String
+  description          String
+  employeesCount       Int?
+  activeMerchantsCount Int?
+  activeCustomersCount Int?
+  reportingCurrency    String             @default("USD")
+  isDemonstrationData  Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  deletedAt            DateTime?
+
+  owner            User               @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  organization     Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  country          Country            @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  category         BusinessCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  listing          BusinessListing?
+  licences         Licence[]
+  financialRecords FinancialRecord[]
+  highlights       BusinessHighlight[]
+  risks            BusinessRisk[]
+  documents        ListingDocument[]
+  dataRoom         DataRoom?
+  jobs             Job[]
+  verifications    VerificationRecord[]
+
+  @@index([countryId, categoryId])
+  @@index([ownerId])
+  @@index([isDemonstrationData])
+  @@map("businesses")
+}
+
+model BusinessListing {
+  id                      String             @id @default(uuid()) @db.Uuid
+  businessId              String             @unique @db.Uuid
+  status                  ListingStatus      @default(DRAFT)
+  verificationStatus      VerificationStatus @default(PENDING_VERIFICATION)
+  verificationSummary     String?
+  verifiedAt              DateTime?
+  featured                Boolean            @default(false)
+  askingCurrency          String             @default("USD")
+  askingPriceMinUsd       Decimal            @db.Decimal(18, 2)
+  askingPriceMaxUsd       Decimal            @db.Decimal(18, 2)
+  originalAskingMin       Decimal?           @db.Decimal(18, 2)
+  originalAskingMax       Decimal?           @db.Decimal(18, 2)
+  originalCurrency        String             @default("USD")
+  stakeOfferedPercent     Decimal            @default(100.00) @db.Decimal(5, 2)
+  preferredDealStructure  DealStructure      @default(FULL_SHARE_PURCHASE)
+  annualRevenueUsd        Decimal            @db.Decimal(18, 2)
+  netProfitUsd            Decimal            @db.Decimal(18, 2)
+  annualTxVolumeUsd       Decimal?           @db.Decimal(18, 2)
+  impliedMultiple         Decimal?           @db.Decimal(10, 2)
+  dataRoomReadinessPct    Int                @default(0)
+  viewsCount              Int                @default(0)
+  publishedAt             DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  deletedAt               DateTime?
+
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  ndaRequests     NdaRequest[]
+  offers          Offer[]
+  savedBy         SavedBusiness[]
+  comparisonItems ComparisonItem[]
+  reports         Report[]
+
+  @@index([status, verificationStatus, featured])
+  @@index([askingPriceMinUsd, askingPriceMaxUsd])
+  @@index([annualRevenueUsd, netProfitUsd])
+  @@map("business_listings")
+}
+
+model Licence {
+  id                        String           @id @default(uuid()) @db.Uuid
+  businessId                String           @db.Uuid
+  regulatorId               String           @db.Uuid
+  licenceType               String
+  licenceReference          String
+  status                    LicenceStatus    @default(ACTIVE_GOOD_STANDING)
+  regulatoryStanding        String
+  changeOfControlReq        String
+  restrictions              String?
+  issueDate                 DateTime?
+  expiryDate                DateTime?
+  lastVerifiedDate          DateTime?
+  verificationTier          VerificationTier @default(SELLER_SUBMITTED)
+  referenceConfidential     Boolean          @default(true)
+  createdAt                 DateTime         @default(now())
+  updatedAt                 DateTime         @updatedAt
+
+  business  Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  regulator Regulator @relation(fields: [regulatorId], references: [id], onDelete: Restrict)
+
+  @@index([businessId])
+  @@index([regulatorId])
+  @@map("licences")
+}
+
+model FinancialRecord {
+  id                 String   @id @default(uuid()) @db.Uuid
+  businessId         String   @db.Uuid
+  fiscalYear         Int
+  periodLabel        String
+  isAudited          Boolean  @default(false)
+  originalCurrency   String   @default("USD")
+  revenueOriginal    Decimal  @db.Decimal(18, 2)
+  netProfitOriginal  Decimal  @db.Decimal(18, 2)
+  txVolumeOriginal   Decimal? @db.Decimal(18, 2)
+  fxRateToUsd        Decimal  @default(1.000000) @db.Decimal(14, 6)
+  revenueUsd         Decimal  @db.Decimal(18, 2)
+  netProfitUsd       Decimal  @db.Decimal(18, 2)
+  txVolumeUsd        Decimal? @db.Decimal(18, 2)
+  operatingMarginPct Decimal? @db.Decimal(6, 2)
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, fiscalYear, periodLabel])
+  @@index([businessId, fiscalYear])
+  @@map("financial_records")
+}
+
+model BusinessHighlight {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @db.Uuid
+  title      String
+  detail     String?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("business_highlights")
+}
+
+model BusinessRisk {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @db.Uuid
+  title          String
+  detail         String?
+  severity       String   @default("MEDIUM")
+  disclosedBy    String   @default("SELLER")
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("business_risks")
+}
+
+model ListingDocument {
+  id               String           @id @default(uuid()) @db.Uuid
+  businessId       String           @db.Uuid
+  title            String
+  category         DataRoomCategory
+  storageKey       String
+  fileName         String
+  mimeType         String
+  fileSizeBytes    Int
+  sha256Hash       String
+  verificationTier VerificationTier @default(SELLER_SUBMITTED)
+  reviewedById     String?          @db.Uuid
+  reviewedAt       DateTime?
+  reviewNotes      String?
+  createdAt        DateTime         @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+  @@map("listing_documents")
+}
+
+model DataRoom {
+  id                String             @id @default(uuid()) @db.Uuid
+  businessId        String             @unique @db.Uuid
+  readinessPct      Int                @default(0)
+  accessPolicyNotes String?
+  isLocked          Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  business   Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  documents  DataRoomDocument[]
+  accessList DataRoomAccess[]
+  accessLogs DataRoomAccessLog[]
+
+  @@map("data_rooms")
+}
+
+model DataRoomDocument {
+  id               String           @id @default(uuid()) @db.Uuid
+  dataRoomId       String           @db.Uuid
+  uploadedById     String           @db.Uuid
+  category         DataRoomCategory
+  title            String
+  description      String?
+  isAvailable      Boolean          @default(true)
+  isConfidential   Boolean          @default(true)
+  storageProvider  String           @default("LOCAL_PRIVATE")
+  storageKey       String?
+  fileName         String?
+  mimeType         String?
+  fileSizeBytes    Int?
+  sha256Hash       String?
+  version          Int              @default(1)
+  verificationTier VerificationTier @default(SELLER_SUBMITTED)
+  expiresAt        DateTime?
+  replacedById     String?          @db.Uuid
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  dataRoom   DataRoom            @relation(fields: [dataRoomId], references: [id], onDelete: Cascade)
+  uploadedBy User                @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  accessLogs DataRoomAccessLog[]
+
+  @@index([dataRoomId, category])
+  @@map("data_room_documents")
+}
+
+model DataRoomAccess {
+  id           String    @id @default(uuid()) @db.Uuid
+  dataRoomId   String    @db.Uuid
+  userId       String    @db.Uuid
+  ndaRequestId String?   @db.Uuid
+  grantedById  String?   @db.Uuid
+  canDownload  Boolean   @default(true)
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  revokeReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  dataRoom DataRoom @relation(fields: [dataRoomId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([dataRoomId, userId])
+  @@index([userId, revokedAt])
+  @@map("data_room_access")
+}
+
+model DataRoomAccessLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  dataRoomId String   @db.Uuid
+  documentId String?  @db.Uuid
+  userId     String   @db.Uuid
+  action     String
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  dataRoom DataRoom          @relation(fields: [dataRoomId], references: [id], onDelete: Cascade)
+  document DataRoomDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([dataRoomId, createdAt])
+  @@index([userId, createdAt])
+  @@map("data_room_access_logs")
+}
+
+model NdaRequest {
+  id                     String    @id @default(uuid()) @db.Uuid
+  listingId              String    @db.Uuid
+  buyerId                String    @db.Uuid
+  reviewedById           String?   @db.Uuid
+  status                 NdaStatus @default(PENDING_SELLER_REVIEW)
+  buyerEntityName        String
+  buyerJurisdiction      String
+  buyerRoleTitle         String
+  fundingOverview        String
+  acquisitionPurpose     String
+  sellerDecisionNotes    String?
+  approvedAt             DateTime?
+  rejectedAt             DateTime?
+  expiresAt              DateTime?
+  revokedAt              DateTime?
+  revocationReason       String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  listing    BusinessListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer      User            @relation("BuyerNdaRequests", fields: [buyerId], references: [id], onDelete: Cascade)
+  reviewedBy User?           @relation("SellerNdaReviews", fields: [reviewedById], references: [id], onDelete: SetNull)
+  documents  NdaDocument[]
+  signatures NdaSignature[]
+
+  @@unique([listingId, buyerId])
+  @@index([status, createdAt])
+  @@map("nda_requests")
+}
+
+model NdaDocument {
+  id              String   @id @default(uuid()) @db.Uuid
+  ndaRequestId    String   @db.Uuid
+  templateVersion String   @default("CHARTERLY-MNDA-2026-V1")
+  documentTitle   String
+  bodyMarkdown    String
+  documentHash    String
+  uploadedFileKey String?
+  uploadedFileName String?
+  createdAt       DateTime @default(now())
+
+  ndaRequest NdaRequest     @relation(fields: [ndaRequestId], references: [id], onDelete: Cascade)
+  signatures NdaSignature[]
+
+  @@index([ndaRequestId])
+  @@map("nda_documents")
+}
+
+model NdaSignature {
+  id             String   @id @default(uuid()) @db.Uuid
+  ndaRequestId   String   @db.Uuid
+  ndaDocumentId  String   @db.Uuid
+  signerId       String   @db.Uuid
+  signerFullName String
+  signerCapacity String
+  signatureText  String
+  executionMethod String  @default("ELECTRONIC_ATTESTATION")
+  documentHash   String
+  ipAddress      String?
+  userAgent      String?
+  signedAt       DateTime @default(now())
+
+  ndaRequest  NdaRequest  @relation(fields: [ndaRequestId], references: [id], onDelete: Cascade)
+  ndaDocument NdaDocument @relation(fields: [ndaDocumentId], references: [id], onDelete: Cascade)
+  signer      User        @relation(fields: [signerId], references: [id], onDelete: Cascade)
+
+  @@index([ndaRequestId])
+  @@map("nda_signatures")
+}
+
+model Offer {
+  id                     String        @id @default(uuid()) @db.Uuid
+  listingId              String        @db.Uuid
+  buyerId                String        @db.Uuid
+  status                 OfferStatus   @default(SUBMITTED)
+  offerAmountUsd         Decimal       @db.Decimal(18, 2)
+  originalCurrency       String        @default("USD")
+  originalOfferAmount    Decimal       @db.Decimal(18, 2)
+  dealStructure          DealStructure
+  sharesSoughtPercent    Decimal       @default(100.00) @db.Decimal(5, 2)
+  proposedTimeline       String
+  fundingSource          String
+  buyerBackground        String
+  messageToSeller        String
+  sellerResponseNotes    String?
+  legalDisclaimerAccepted Boolean      @default(true)
+  submittedAt            DateTime      @default(now())
+  respondedAt            DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  listing      BusinessListing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer        User                 @relation("BuyerOffers", fields: [buyerId], references: [id], onDelete: Cascade)
+  revisions    OfferRevision[]
+  negotiations NegotiationMessage[]
+
+  @@index([listingId, status])
+  @@index([buyerId, status])
+  @@map("offers")
+}
+
+model OfferRevision {
+  id              String        @id @default(uuid()) @db.Uuid
+  offerId         String        @db.Uuid
+  actorId         String        @db.Uuid
+  actorRole       String
+  revisionNumber  Int
+  proposedUsd     Decimal       @db.Decimal(18, 2)
+  dealStructure   DealStructure
+  sharesPercent   Decimal       @db.Decimal(5, 2)
+  timeline        String
+  notes           String
+  statusAfter     OfferStatus
+  createdAt       DateTime      @default(now())
+
+  offer Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  actor User  @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, revisionNumber])
+  @@map("offer_revisions")
+}
+
+model NegotiationMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  offerId   String   @db.Uuid
+  senderId  String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+
+  offer  Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+  @@map("negotiations")
+}
+
+model SavedBusiness {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  listingId String   @db.Uuid
+  notes     String?
+  createdAt DateTime @default(now())
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing BusinessListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@map("saved_businesses")
+}
+
+model ComparisonGroup {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  name      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ComparisonItem[]
+
+  @@index([userId])
+  @@map("comparison_groups")
+}
+
+model ComparisonItem {
+  id        String          @id @default(uuid()) @db.Uuid
+  groupId   String          @db.Uuid
+  listingId String          @db.Uuid
+  position  Int             @default(0)
+  createdAt DateTime        @default(now())
+
+  group   ComparisonGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  listing BusinessListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, listingId])
+  @@map("comparison_items")
+}
+
+model Job {
+  id                  String         @id @default(uuid()) @db.Uuid
+  slug                String         @unique
+  postedById          String         @db.Uuid
+  organizationId      String?        @db.Uuid
+  businessId          String?        @db.Uuid
+  title               String
+  companyName         String
+  functionCategory    String
+  employmentType      EmploymentType
+  locationLabel       String
+  countryName         String
+  city                String?
+  salaryMinUsd        Int?
+  salaryMaxUsd        Int?
+  salaryPeriod        String         @default("YEAR")
+  salaryDisplay       String
+  description         String
+  requirements        String
+  applicationDeadline DateTime?
+  status              JobStatus      @default(OPEN)
+  isDemonstrationData Boolean        @default(false)
+  postedAt            DateTime       @default(now())
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  postedBy     User             @relation(fields: [postedById], references: [id], onDelete: Cascade)
+  organization Organization?    @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  business     Business?        @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  applications JobApplication[]
+
+  @@index([status, functionCategory])
+  @@index([countryName])
+  @@map("jobs")
+}
+
+model JobApplication {
+  id           String            @id @default(uuid()) @db.Uuid
+  jobId        String            @db.Uuid
+  applicantId  String?           @db.Uuid
+  fullName     String
+  email        String
+  phone        String?
+  linkedinUrl  String?
+  coverNote    String
+  cvStorageKey String?
+  cvFileName   String?
+  status       ApplicationStatus @default(SUBMITTED)
+  reviewerNotes String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  job       Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  applicant User? @relation(fields: [applicantId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, status])
+  @@index([applicantId])
+  @@map("job_applications")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String
+  actionUrl String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @unique @db.Uuid
+  emailNdaUpdates     Boolean  @default(true)
+  emailOfferUpdates   Boolean  @default(true)
+  emailDataRoomAlerts Boolean  @default(true)
+  emailJobUpdates     Boolean  @default(true)
+  inAppAll            Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model EmailOutbox {
+  id           String    @id @default(uuid()) @db.Uuid
+  toEmail      String
+  subject      String
+  htmlBody     String
+  provider     String    @default("RESEND_OR_LOCAL")
+  providerId   String?
+  status       String    @default("QUEUED")
+  errorMessage String?
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@map("email_outbox")
+}
+
+model VerificationRecord {
+  id              String             @id @default(uuid()) @db.Uuid
+  businessId      String             @db.Uuid
+  adminId         String?            @db.Uuid
+  previousStatus  VerificationStatus
+  newStatus       VerificationStatus
+  verificationTier VerificationTier  @default(ADMIN_REVIEWED)
+  checkedItems    Json
+  notes           String
+  createdAt       DateTime           @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  admin    User?    @relation("VerifierAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, createdAt])
+  @@map("verification_records")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @db.Uuid
+  actorRole    String?
+  action       String
+  targetType   String
+  targetId     String?
+  metadata     Json?
+  ipAddress    String?
+  prevHash     String?
+  entryHash    String
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+model Report {
+  id          String   @id @default(uuid()) @db.Uuid
+  listingId   String   @db.Uuid
+  reporterId  String   @db.Uuid
+  reviewedById String? @db.Uuid
+  reason      String
+  details     String
+  status      String   @default("OPEN")
+  resolution  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  listing    BusinessListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporter   User            @relation("ReportSubmitter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reviewedBy User?           @relation("ReportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("reports")
+}

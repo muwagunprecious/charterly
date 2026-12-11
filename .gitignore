@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local runtime storage & embedded postgres data
+.charterly-pgdata/
+.charterly-storage/
