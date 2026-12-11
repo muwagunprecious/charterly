@@ -4,10 +4,10 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { CompareProvider } from "@/components/providers/compare-provider";
+import { DemoStoreProvider } from "@/components/providers/demo-store-provider";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { FloatingActions } from "@/components/layout/floating-actions";
-import { getCurrentUser } from "@/modules/auth/session";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -24,16 +24,14 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Charterly | Africa's Licensed Financial Business Acquisition Marketplace",
   description:
-    "Buy or sell licensed financial businesses in Africa. Discover regulated fintechs, microfinance banks, commercial banks, PSPs, and MTOs with confidential data rooms and NDA workflows.",
+    "Buy or sell licensed financial businesses in Africa. Discover regulated fintechs, microfinance banks, commercial banks, PSPs, and MTOs.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser().catch(() => null);
-
   return (
     <html
       lang="en"
@@ -42,24 +40,15 @@ export default async function RootLayout({
     >
       <body className="flex min-h-full flex-col bg-[var(--background)] text-[var(--foreground)]">
         <ThemeProvider>
-          <CompareProvider>
-            <SiteHeader
-              user={
-                user
-                  ? {
-                      id: user.id,
-                      fullName: user.fullName,
-                      email: user.email,
-                      role: user.role,
-                    }
-                  : null
-              }
-            />
-            <main className="flex-1">{children}</main>
-            <SiteFooter />
-            <FloatingActions />
-            <Toaster richColors position="top-right" />
-          </CompareProvider>
+          <DemoStoreProvider>
+            <CompareProvider>
+              <SiteHeader />
+              <main className="flex-1">{children}</main>
+              <SiteFooter />
+              <FloatingActions />
+              <Toaster richColors position="top-right" />
+            </CompareProvider>
+          </DemoStoreProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,71 +1,59 @@
+"use client";
+
+import * as React from "react";
 import Link from "next/link";
 import { FileSignature } from "lucide-react";
-import { requireAuth } from "@/modules/auth/session";
-import { prisma } from "@/lib/db";
+import { toast } from "sonner";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getBuyerNavItems } from "../layout-data";
-import { Badge, Button, Card, EmptyState } from "@/components/ui/primitives";
-import { ExecuteNdaClient } from "@/components/dashboards/buyer-clients";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getBuyerNav } from "../page";
+import { Badge, Button, Card, EmptyState, Input } from "@/components/ui/primitives";
 
-export const dynamic = "force-dynamic";
-
-export default async function BuyerNdasPage() {
-  const user = await requireAuth(["BUYER", "ADMIN"]);
-  const [navItems, ndas] = await Promise.all([
-    getBuyerNavItems(user.id),
-    prisma.ndaRequest.findMany({
-      where: { buyerId: user.id },
-      include: {
-        listing: { include: { business: { include: { country: true, category: true } } } },
-        documents: { orderBy: { createdAt: "desc" }, take: 1 },
-        signatures: { orderBy: { signedAt: "desc" }, take: 1 },
-      },
-      orderBy: { updatedAt: "desc" },
-    }),
-  ]);
+export default function BuyerNdasPage() {
+  const { currentUser, ndas, executeNda, notifications } = useDemoStore();
+  const [signingId, setSigningId] = React.useState<string | null>(null);
+  const [signerName, setSignerName] = React.useState(currentUser?.fullName ?? "David Kamau");
+  const unread = notifications.filter((n) => !n.read).length;
 
   return (
-    <DashboardShell
-      title="NDA & Data Room Access"
-      subtitle="Track pending, seller-approved, executed, rejected, and expired confidentiality agreements."
-      roleLabel="Buyer / Investor"
-      navItems={navItems}
-    >
-      {ndas.length === 0 ? (
-        <EmptyState
-          icon={FileSignature}
-          title="No NDA requests submitted"
-          description="Request an NDA from any business profile to unlock confidential licence references and private data rooms."
-          action={
-            <Link href="/businesses">
-              <Button>Browse listings</Button>
-            </Link>
-          }
-        />
-      ) : (
-        <div className="space-y-4">
-          {ndas.map((nda) => {
-            const doc = nda.documents[0];
-            const sig = nda.signatures[0];
-            return (
+    <DemoRoleGate requiredRole="BUYER" demoEmail="buyer@kestrelcapital.africa" label="Buyer / Investor">
+      <DashboardShell
+        title="NDA & Data Room Access"
+        subtitle="Track pending, seller-approved, and signed confidentiality agreements."
+        roleLabel="Buyer / Investor"
+        navItems={getBuyerNav(unread)}
+      >
+        {ndas.length === 0 ? (
+          <EmptyState
+            icon={FileSignature}
+            title="No NDA requests submitted"
+            description="Request an NDA from any business profile to unlock confidential licence references."
+            action={
+              <Link href="/businesses">
+                <Button>Browse listings</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            {ndas.map((nda) => (
               <Card key={nda.id} className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={`/businesses/${nda.listing.business.slug}`}
+                        href={`/businesses/${nda.businessSlug}`}
                         className="text-base font-semibold hover:text-[var(--primary)]"
                       >
-                        {nda.listing.business.name}
+                        {nda.businessName}
                       </Link>
-                      <Badge variant="outline">{nda.listing.business.country.name}</Badge>
+                      <Badge variant="outline">{nda.countryName}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                      Entity: {nda.buyerEntityName} · Requested {nda.createdAt.toLocaleDateString()}
-                      {nda.expiresAt ? ` · Expires ${nda.expiresAt.toLocaleDateString()}` : ""}
+                      Entity: {nda.buyerEntityName} · Requested {nda.createdAt}
                     </p>
                   </div>
-
                   <Badge
                     variant={
                       nda.status === "SIGNED_ACTIVE"
@@ -79,41 +67,51 @@ export default async function BuyerNdasPage() {
                   </Badge>
                 </div>
 
-                {nda.sellerDecisionNotes ? (
-                  <p className="mt-3 rounded-lg bg-[var(--surface)] p-3 text-xs text-[var(--muted-foreground)]">
-                    Seller note: {nda.sellerDecisionNotes}
+                {nda.signedBy ? (
+                  <p className="mt-2 text-xs text-[var(--status-verified-text)]">
+                    Executed by {nda.signedBy} on {nda.signedAt}
                   </p>
                 ) : null}
 
-                {sig ? (
-                  <p className="mt-3 text-xs text-[var(--status-verified-text)]">
-                    Executed electronically by {sig.signerFullName} ({sig.signerCapacity}) on{" "}
-                    {sig.signedAt.toLocaleString()} · Digest {sig.documentHash.slice(0, 12)}…
-                  </p>
-                ) : null}
-
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  {nda.status === "APPROVED_AWAITING_SIGNATURE" && doc ? (
-                    <ExecuteNdaClient
-                      ndaRequestId={nda.id}
-                      businessName={nda.listing.business.name}
-                      documentTitle={doc.documentTitle}
-                      bodyMarkdown={doc.bodyMarkdown}
-                      defaultSignerName={user.fullName}
+                {signingId === nda.id ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-3">
+                    <Input
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      placeholder="Type full legal signature..."
+                      className="h-9 max-w-xs text-xs"
                     />
-                  ) : null}
-
-                  <Link href={`/businesses/${nda.listing.business.slug}`}>
-                    <Button variant="outline" size="sm">
-                      {nda.status === "SIGNED_ACTIVE" ? "Open Data Room" : "View Business"}
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        executeNda(nda.id, signerName);
+                        setSigningId(null);
+                        toast.success(`NDA signed for ${nda.businessName}. Data room unlocked.`);
+                      }}
+                    >
+                      Confirm &amp; Sign
                     </Button>
-                  </Link>
-                </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    {nda.status === "APPROVED_AWAITING_SIGNATURE" ? (
+                      <Button size="sm" onClick={() => setSigningId(nda.id)}>
+                        <FileSignature className="h-3.5 w-3.5" />
+                        Execute NDA
+                      </Button>
+                    ) : null}
+                    <Link href={`/businesses/${nda.businessSlug}`}>
+                      <Button variant="outline" size="sm">
+                        {nda.status === "SIGNED_ACTIVE" ? "Open Data Room" : "View Business"}
+                      </Button>
+                    </Link>
+                  </div>
+                )}
               </Card>
-            );
-          })}
-        </div>
-      )}
-    </DashboardShell>
+            ))}
+          </div>
+        )}
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

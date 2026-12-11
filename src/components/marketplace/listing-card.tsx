@@ -5,16 +5,15 @@ import { Check, CheckSquare, Globe2, Square } from "lucide-react";
 import { useCompare } from "@/components/providers/compare-provider";
 import { CitySkylineVisual } from "@/components/marketplace/city-skyline-visual";
 import { formatAskingRange, formatUsdCompact } from "@/lib/utils";
-import type { PublicListingCardDto } from "@/modules/businesses/listing.service";
+import type { DemoBusiness } from "@/lib/demo-data";
 
-export function ListingCard({ listing }: { listing: PublicListingCardDto }) {
+export function ListingCard({ listing }: { listing: DemoBusiness }) {
   const { isSelected, toggleItem } = useCompare();
   const selected = isSelected(listing.listingId);
 
   return (
     <article className="group flex flex-col justify-between rounded-2xl border border-[#e2e8f0]/80 bg-[#f6f8fb] p-6 transition-all hover:border-[#0b5cff]/40 hover:bg-[#f1f5fa] dark:border-slate-700/70 dark:bg-[#162032] dark:hover:border-[#4f73ff]/60 sm:p-7">
       <div className="flex flex-col-reverse gap-6 sm:flex-row sm:items-stretch sm:justify-between">
-        {/* Left column: clean IFB-style editorial hierarchy */}
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
             <Link
@@ -32,7 +31,6 @@ export function ListingCard({ listing }: { listing: PublicListingCardDto }) {
               {listing.summary}
             </p>
 
-            {/* Clean inline financial & readiness figures */}
             <p className="mt-3.5 tabular-nums text-xs font-medium text-[#0f172a] dark:text-slate-200">
               Rev {formatUsdCompact(listing.annualRevenueUsd)} · Net profit{" "}
               {formatUsdCompact(listing.netProfitUsd)} · Asking{" "}
@@ -43,7 +41,6 @@ export function ListingCard({ listing }: { listing: PublicListingCardDto }) {
             </p>
           </div>
 
-          {/* Bottom row: Globe Region/Country + Verification + Compare */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a] dark:text-slate-200">
               <Globe2 className="h-4 w-4 text-[#475569] dark:text-slate-400" />
@@ -86,12 +83,8 @@ export function ListingCard({ listing }: { listing: PublicListingCardDto }) {
           </div>
         </div>
 
-        {/* Right column: Full-height square monochrome architectural visual */}
         <Link href={`/businesses/${listing.slug}`} className="shrink-0 self-center sm:self-stretch">
-          <CitySkylineVisual
-            countryCode={listing.countryCode}
-            label={listing.countryName}
-          />
+          <CitySkylineVisual countryCode={listing.countryCode} label={listing.countryName} />
         </Link>
       </div>
     </article>

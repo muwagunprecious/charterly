@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Button, Card, Input } from "@/components/ui/primitives";
 
 const DEMO_ACCOUNTS = [
@@ -19,41 +20,30 @@ function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTarget = searchParams.get("redirect");
+  const { loginDemo } = useDemoStore();
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Sign in failed");
-        return;
-      }
-      toast.success(`Signed in as ${data.user.fullName}`);
+    const user = loginDemo(email);
+    if (!user) {
+      toast.error("Please select or enter a demo account");
+      return;
+    }
+    toast.success(`Signed in as ${user.fullName} (${user.role})`);
 
-      if (redirectTarget && redirectTarget.startsWith("/")) {
-        router.push(redirectTarget);
-      } else if (data.user.role === "ADMIN") {
-        router.push("/admin");
-      } else if (data.user.role === "SELLER") {
-        router.push("/dashboard/seller");
-      } else if (data.user.role === "PROFESSIONAL") {
-        router.push("/dashboard/professional");
-      } else {
-        router.push("/dashboard/buyer");
-      }
-      router.refresh();
-    } finally {
-      setLoading(false);
+    if (redirectTarget && redirectTarget.startsWith("/")) {
+      router.push(redirectTarget);
+    } else if (user.role === "ADMIN") {
+      router.push("/admin");
+    } else if (user.role === "SELLER") {
+      router.push("/dashboard/seller");
+    } else if (user.role === "PROFESSIONAL") {
+      router.push("/dashboard/professional");
+    } else {
+      router.push("/dashboard/buyer");
     }
   }
 
@@ -62,13 +52,13 @@ function LoginFormInner() {
       <Card className="p-6 sm:p-8">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
           <Lock className="h-3.5 w-3.5" />
-          Institutional Sign In
+          Demo Sign In
         </div>
         <h1 className="mt-2 text-2xl font-semibold text-[var(--foreground)]">
           Access your Charterly workspace
         </h1>
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-          Manage NDAs, confidential data rooms, indicative offers, and compliance listings.
+          Frontend demonstration mode — pick any sandbox role below or sign in with an email.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -77,7 +67,6 @@ function LoginFormInner() {
             <Input
               type="email"
               required
-              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -92,13 +81,12 @@ function LoginFormInner() {
             <Input
               type="password"
               required
-              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
-          <Button type="submit" disabled={loading} className="w-full rounded-full">
-            {loading ? "Authenticating..." : "Sign in"}
+          <Button type="submit" className="w-full">
+            Sign in
           </Button>
         </form>
 
@@ -109,10 +97,9 @@ function LoginFormInner() {
           </Link>
         </p>
 
-        {/* Demo Sandbox Helper */}
         <div className="mt-6 border-t border-[var(--border)] pt-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
-            Demonstration Sandbox Accounts
+            Quick-Fill Sandbox Accounts
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {DEMO_ACCOUNTS.map((acc) => (

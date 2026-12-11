@@ -10,62 +10,38 @@ import {
   Briefcase,
   ChevronRight,
 } from "lucide-react";
-import { prisma } from "@/lib/db";
-import { formatUsdCompact } from "@/lib/utils";
 import {
-  getMarketplaceStats,
-  queryMarketplaceListings,
-} from "@/modules/businesses/listing.service";
-import { queryJobs } from "@/modules/jobs/job.service";
+  DEMO_BUSINESSES,
+  DEMO_CATEGORIES,
+  DEMO_COUNTRIES,
+  DEMO_JOBS,
+} from "@/lib/demo-data";
+import { formatUsdCompact } from "@/lib/utils";
 import { AfricaMapVisual } from "@/components/marketplace/africa-map-visual";
 import { ListingCard } from "@/components/marketplace/listing-card";
 import { Badge, Button, Card } from "@/components/ui/primitives";
 
-export const dynamic = "force-dynamic";
+export default function HomePage() {
+  const activeBusinesses = DEMO_BUSINESSES.filter((b) => b.listingStatus === "ACTIVE");
+  const featured = activeBusinesses.filter((b) => b.featured).slice(0, 4);
+  const recent = [...activeBusinesses]
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    .slice(0, 4);
 
-export default async function HomePage() {
-  const [stats, featuredRes, recentRes, categories, countries, jobsRes] = await Promise.all([
-    getMarketplaceStats(),
-    queryMarketplaceListings({ sort: "featured", pageSize: 4 }),
-    queryMarketplaceListings({ sort: "recent", pageSize: 4 }),
-    prisma.businessCategory.findMany({
-      orderBy: { sortOrder: "asc" },
-      include: {
-        _count: {
-          select: {
-            businesses: {
-              where: {
-                deletedAt: null,
-                listing: { status: { in: ["ACTIVE", "SUBMITTED", "UNDER_OFFER"] } },
-              },
-            },
-          },
-        },
-      },
-    }),
-    prisma.country.findMany({
-      where: { isSupported: true },
-      orderBy: { name: "asc" },
-      include: {
-        regulators: { take: 1 },
-        _count: {
-          select: {
-            businesses: {
-              where: {
-                deletedAt: null,
-                listing: { status: { in: ["ACTIVE", "SUBMITTED", "UNDER_OFFER"] } },
-              },
-            },
-          },
-        },
-      },
-    }),
-    queryJobs({ pageSize: 4 }),
-  ]);
+  const countriesCount = new Set(activeBusinesses.map((b) => b.countryCode)).size;
+  const combinedAskingMidpointUsd = activeBusinesses.reduce(
+    (sum, b) => sum + (b.askingPriceMinUsd + b.askingPriceMaxUsd) / 2,
+    0
+  );
 
   const countryCounts: Record<string, number> = {};
-  for (const c of countries) {
-    countryCounts[c.code] = c._count.businesses;
+  for (const b of activeBusinesses) {
+    countryCounts[b.countryCode] = (countryCounts[b.countryCode] ?? 0) + 1;
+  }
+
+  const categoryCounts: Record<string, number> = {};
+  for (const b of activeBusinesses) {
+    categoryCounts[b.categorySlug] = (categoryCounts[b.categorySlug] ?? 0) + 1;
   }
 
   const faqs = [
@@ -89,9 +65,8 @@ export default async function HomePage() {
 
   return (
     <div className="bg-[var(--background)]">
-      {/* DARK OBSIDIAN EDITORIAL HERO (IFB-INSPIRED) */}
+      {/* DARK OBSIDIAN EDITORIAL HERO */}
       <section className="relative overflow-hidden bg-[#0b0c0e] text-white">
-        {/* Subtle sculpted bronze-obsidian lighting backdrop */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-85"
@@ -122,7 +97,6 @@ export default async function HomePage() {
 
         <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-start gap-12 lg:grid-cols-12">
-            {/* Left column: display headline + outline pill CTA */}
             <div className="lg:col-span-7">
               <h1 className="text-4xl font-normal tracking-[-0.03em] text-white sm:text-6xl sm:leading-[1.06]">
                 Buy a licensed financial business in Africa. Skip the licence queue.
@@ -150,7 +124,6 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Right column: crisp white top hairline + editorial narrative + live stats */}
             <div className="lg:col-span-5 lg:pt-2">
               <div className="border-t border-white/45 pt-5 text-sm leading-relaxed text-white/80">
                 <p>
@@ -165,23 +138,22 @@ export default async function HomePage() {
                 </p>
               </div>
 
-              {/* Dynamic Database Platform Stats */}
               <div className="mt-8 grid grid-cols-3 gap-4 border-t border-white/15 pt-6">
                 <div>
                   <p className="tabular-nums text-2xl font-semibold text-white sm:text-3xl">
-                    {stats.liveListingsCount}
+                    {activeBusinesses.length}
                   </p>
                   <p className="mt-0.5 text-xs text-white/60">live listings</p>
                 </div>
                 <div>
                   <p className="tabular-nums text-2xl font-semibold text-white sm:text-3xl">
-                    {stats.countriesCount}
+                    {countriesCount}
                   </p>
                   <p className="mt-0.5 text-xs text-white/60">countries</p>
                 </div>
                 <div>
                   <p className="tabular-nums text-2xl font-semibold text-white sm:text-3xl">
-                    {formatUsdCompact(stats.combinedAskingMidpointUsd)}
+                    {formatUsdCompact(combinedAskingMidpointUsd)}
                   </p>
                   <p className="mt-0.5 text-xs text-white/60">asking value</p>
                 </div>
@@ -191,7 +163,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* FEATURED OPPORTUNITIES (LIGHT EDITORIAL 2-COL CARDS WITH B&W CITY VISUALS) */}
+      {/* FEATURED OPPORTUNITIES */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -207,13 +179,13 @@ export default async function HomePage() {
             href="/businesses"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1660ff] hover:underline dark:text-[#608aff]"
           >
-            View all {stats.liveListingsCount} listings
+            View all {activeBusinesses.length} listings
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
-          {featuredRes.items.map((listing) => (
+          {featured.map((listing) => (
             <ListingCard key={listing.listingId} listing={listing} />
           ))}
         </div>
@@ -228,7 +200,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* HOW AN ACQUISITION WORKS (EDITORIAL TIMELINE + DARK REGULATORY CORRIDOR PANEL) */}
+      {/* HOW AN ACQUISITION WORKS */}
       <section className="border-y border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-[var(--border)] pb-8 sm:flex-row sm:items-end">
@@ -357,7 +329,7 @@ export default async function HomePage() {
               </Link>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {categories.map((cat) => (
+              {DEMO_CATEGORIES.map((cat) => (
                 <Link
                   key={cat.id}
                   href={`/businesses?category=${cat.slug}`}
@@ -372,7 +344,7 @@ export default async function HomePage() {
                     </p>
                   </div>
                   <Badge variant="sage" className="shrink-0 tabular-nums">
-                    {cat._count.businesses}
+                    {categoryCounts[cat.slug] ?? 0}
                   </Badge>
                 </Link>
               ))}
@@ -384,43 +356,44 @@ export default async function HomePage() {
       {/* EXPLORE BY COUNTRY */}
       <section className="border-y border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="text-2xl font-medium tracking-tight text-[var(--foreground)]">
-                Explore by African jurisdiction
-              </h2>
-              <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                Country-specific regulator rules and typical change-of-control review windows.
-              </p>
-            </div>
+          <div>
+            <h2 className="text-2xl font-medium tracking-tight text-[var(--foreground)]">
+              Explore by African jurisdiction
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+              Country-specific regulator rules and typical change-of-control review windows.
+            </p>
           </div>
 
           <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {countries.map((c) => (
-              <Link
-                key={c.id}
-                href={`/businesses?country=${c.code}`}
-                className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 transition-colors hover:border-[#0b5cff]"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)]">
-                      <Globe2 className="h-3.5 w-3.5 text-[#0b5cff]" />
-                      {c.name}
-                    </span>
-                    <span className="tabular-nums text-xs font-semibold text-[#0b5cff]">
-                      {c._count.businesses} {c._count.businesses === 1 ? "listing" : "listings"}
-                    </span>
+            {DEMO_COUNTRIES.map((c) => {
+              const count = countryCounts[c.code] ?? 0;
+              return (
+                <Link
+                  key={c.id}
+                  href={`/businesses?country=${c.code}`}
+                  className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 transition-colors hover:border-[#0b5cff]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)]">
+                        <Globe2 className="h-3.5 w-3.5 text-[#0b5cff]" />
+                        {c.name}
+                      </span>
+                      <span className="tabular-nums text-xs font-semibold text-[#0b5cff]">
+                        {count} {count === 1 ? "listing" : "listings"}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs font-medium text-[var(--muted-foreground)]">
+                      {c.regulatorName}
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs font-medium text-[var(--muted-foreground)]">
-                    {c.regulators[0]?.name ?? c.region}
+                  <p className="mt-3 border-t border-[var(--border)] pt-2.5 text-[11px] text-[var(--muted-foreground)]">
+                    Approval window: {c.typicalApprovalWindowMonths}
                   </p>
-                </div>
-                <p className="mt-3 border-t border-[var(--border)] pt-2.5 text-[11px] text-[var(--muted-foreground)]">
-                  Approval window: {c.typicalApprovalWindowMonths}
-                </p>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -442,7 +415,7 @@ export default async function HomePage() {
         </div>
 
         <div className="mt-7 grid gap-6 lg:grid-cols-2">
-          {recentRes.items.map((listing) => (
+          {recent.map((listing) => (
             <ListingCard key={`recent-${listing.listingId}`} listing={listing} />
           ))}
         </div>
@@ -470,7 +443,7 @@ export default async function HomePage() {
           </div>
 
           <div className="mt-7 grid gap-4 md:grid-cols-2">
-            {jobsRes.items.map((job) => (
+            {DEMO_JOBS.slice(0, 4).map((job) => (
               <Card key={job.id} className="flex flex-col justify-between p-6">
                 <div>
                   <div className="flex items-center gap-2">
@@ -558,7 +531,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* DARK METALLIC WAVE CONSULTATION / CTA SECTION (MATCHING SCREENSHOT 1) */}
+      {/* DARK METALLIC WAVE CONSULTATION / CTA SECTION */}
       <section className="relative overflow-hidden bg-[#0b0c0e] py-20 text-center text-white sm:py-24">
         <div
           aria-hidden="true"

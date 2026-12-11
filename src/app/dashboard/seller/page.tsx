@@ -1,158 +1,120 @@
+"use client";
+
 import Link from "next/link";
-import { requireAuth } from "@/modules/auth/session";
-import { prisma, decimalToNumber } from "@/lib/db";
-import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getSellerNavItems } from "./layout-data";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
+import { DashboardShell, type DashboardNavItem } from "@/components/layout/dashboard-shell";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
 import { Badge, Button, Card, VerificationBadge } from "@/components/ui/primitives";
 import { formatUsdCompact } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
+export function getSellerNav(pendingNdas: number, openOffers: number): DashboardNavItem[] {
+  return [
+    { href: "/dashboard/seller", label: "Overview", icon: "overview" },
+    { href: "/dashboard/seller/listings", label: "My listings", icon: "listings" },
+    { href: "/dashboard/seller/listings/new", label: "List a business", icon: "new" },
+    { href: "/dashboard/seller/ndas", label: "NDA requests", icon: "ndas", badge: pendingNdas },
+    { href: "/dashboard/seller/offers", label: "Offers", icon: "offers", badge: openOffers },
+    { href: "/dashboard/seller/data-rooms", label: "Data rooms", icon: "dataroom" },
+    { href: "/dashboard/seller/analytics", label: "Analytics", icon: "analytics" },
+  ];
+}
 
-export default async function SellerOverviewPage() {
-  const user = await requireAuth(["SELLER", "ADMIN"]);
-  const [navItems, businesses, ndas, offers, accessLogs] = await Promise.all([
-    getSellerNavItems(user.id),
-    prisma.business.findMany({
-      where: { ownerId: user.id, deletedAt: null },
-      include: { listing: true, country: true, category: true },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.ndaRequest.findMany({
-      where: { listing: { business: { ownerId: user.id } } },
-      include: { listing: { include: { business: true } }, buyer: { select: { fullName: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
-    prisma.offer.findMany({
-      where: { listing: { business: { ownerId: user.id } } },
-      include: { listing: { include: { business: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
-    prisma.dataRoomAccessLog.findMany({
-      where: { dataRoom: { business: { ownerId: user.id } } },
-      include: {
-        user: { select: { fullName: true, email: true } },
-        document: { select: { title: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-    }),
-  ]);
-
-  const activeCount = businesses.filter((b) => b.listing?.status === "ACTIVE").length;
-  const pendingCount = businesses.filter(
-    (b) => b.listing?.verificationStatus === "PENDING_VERIFICATION"
-  ).length;
+export default function SellerOverviewPage() {
+  const { currentUser, businesses, ndas, offers } = useDemoStore();
+  const mine = businesses.filter(
+    (b) => currentUser?.role === "ADMIN" || b.ownerId === (currentUser?.id ?? "user-seller-ke")
+  );
+  const activeCount = mine.filter((b) => b.listingStatus === "ACTIVE").length;
+  const pendingCount = mine.filter((b) => b.verificationStatus === "PENDING_VERIFICATION").length;
+  const pendingNdas = ndas.filter((n) => n.status === "PENDING_SELLER_REVIEW").length;
+  const openOffers = offers.filter((o) => o.status === "SUBMITTED" || o.status === "UNDER_REVIEW").length;
 
   return (
-    <DashboardShell
-      title="Seller Command Center"
-      subtitle={`Signed in as ${user.fullName} · Manage licensed entity listings, NDA approvals, data rooms, and offers.`}
-      roleLabel="Seller / Institution"
-      navItems={navItems}
-    >
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-xs text-[var(--muted-foreground)]">Total listings</p>
-          <p className="mt-1 tabular-nums text-2xl font-semibold">{businesses.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-[var(--muted-foreground)]">Active / Pending</p>
-          <p className="mt-1 tabular-nums text-2xl font-semibold">
-            {activeCount} <span className="text-sm text-[var(--muted-foreground)]">/ {pendingCount}</span>
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-[var(--muted-foreground)]">NDA requests</p>
-          <p className="mt-1 tabular-nums text-2xl font-semibold">{ndas.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-[var(--muted-foreground)]">Indicative offers</p>
-          <p className="mt-1 tabular-nums text-2xl font-semibold">{offers.length}</p>
-        </Card>
-      </div>
-
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Your licensed entities</h2>
-            <Link href="/dashboard/seller/listings/new">
-              <Button size="sm" variant="outline" className="rounded-full">
-                New listing
-              </Button>
-            </Link>
-          </div>
-          <div className="mt-4 space-y-3">
-            {businesses.map((b) => (
-              <div
-                key={b.id}
-                className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 text-xs"
-              >
-                <div>
-                  <Link href={`/businesses/${b.slug}`} className="font-semibold hover:text-[var(--primary)]">
-                    {b.name}
-                  </Link>
-                  <p className="text-[var(--muted-foreground)]">
-                    {b.country.name} · Data room {b.listing?.dataRoomReadinessPct ?? 0}%
-                  </p>
-                </div>
-                {b.listing ? <VerificationBadge status={b.listing.verificationStatus} /> : null}
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recent buyer offers & NDAs</h2>
-            <Link href="/dashboard/seller/offers" className="text-xs text-[var(--primary)] hover:underline">
-              Manage offers
-            </Link>
-          </div>
-          <div className="mt-4 space-y-3">
-            {offers.map((o) => (
-              <div key={o.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 text-xs">
-                <div>
-                  <p className="font-semibold">{o.listing.business.name}</p>
-                  <p className="tabular-nums text-[var(--muted-foreground)]">
-                    {formatUsdCompact(decimalToNumber(o.offerAmountUsd))}
-                  </p>
-                </div>
-                <Badge variant="pending">{o.status.replaceAll("_", " ")}</Badge>
-              </div>
-            ))}
-            {ndas.slice(0, 3).map((n) => (
-              <div key={n.id} className="flex items-center justify-between rounded-lg bg-[var(--surface)] p-3 text-xs">
-                <div>
-                  <p className="font-semibold">{n.buyerEntityName}</p>
-                  <p className="text-[var(--muted-foreground)]">NDA · {n.listing.business.name}</p>
-                </div>
-                <Badge variant="neutral">{n.status.replaceAll("_", " ")}</Badge>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      <Card className="mt-6 p-5">
-        <h2 className="text-sm font-semibold">Data room access audit trail</h2>
-        <div className="mt-3 space-y-2 text-xs">
-          {accessLogs.length === 0 ? (
-            <p className="text-[var(--muted-foreground)]">No buyer document downloads logged yet.</p>
-          ) : (
-            accessLogs.map((log) => (
-              <div key={log.id} className="flex items-center justify-between border-b border-[var(--border)] py-2 last:border-0">
-                <span>
-                  <strong>{log.user.fullName}</strong> ({log.user.email}) — {log.action}{" "}
-                  {log.document?.title ? `on "${log.document.title}"` : ""}
-                </span>
-                <span className="text-[var(--muted-foreground)]">{log.createdAt.toLocaleString()}</span>
-              </div>
-            ))
-          )}
+    <DemoRoleGate requiredRole="SELLER" demoEmail="seller@zuripay.ke" label="Seller / Institution">
+      <DashboardShell
+        title="Seller Command Center"
+        subtitle={`Signed in as ${currentUser?.fullName ?? "Seller"} · Manage licensed entity listings, NDA approvals, data rooms, and offers.`}
+        roleLabel="Seller / Institution"
+        navItems={getSellerNav(pendingNdas, openOffers)}
+      >
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Card className="p-4">
+            <p className="text-xs text-[var(--muted-foreground)]">Total listings</p>
+            <p className="mt-1 tabular-nums text-2xl font-semibold">{mine.length}</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs text-[var(--muted-foreground)]">Active / Pending</p>
+            <p className="mt-1 tabular-nums text-2xl font-semibold">
+              {activeCount} <span className="text-sm text-[var(--muted-foreground)]">/ {pendingCount}</span>
+            </p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs text-[var(--muted-foreground)]">NDA requests</p>
+            <p className="mt-1 tabular-nums text-2xl font-semibold">{ndas.length}</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs text-[var(--muted-foreground)]">Indicative offers</p>
+            <p className="mt-1 tabular-nums text-2xl font-semibold">{offers.length}</p>
+          </Card>
         </div>
-      </Card>
-    </DashboardShell>
+
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Your licensed entities</h2>
+              <Link href="/dashboard/seller/listings/new">
+                <Button size="sm" variant="outline">
+                  New listing
+                </Button>
+              </Link>
+            </div>
+            <div className="mt-4 space-y-3">
+              {mine.map((b) => (
+                <div key={b.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 text-xs">
+                  <div>
+                    <Link href={`/businesses/${b.slug}`} className="font-semibold hover:text-[var(--primary)]">
+                      {b.name}
+                    </Link>
+                    <p className="text-[var(--muted-foreground)]">
+                      {b.countryName} · Data room {b.dataRoomReadinessPct}%
+                    </p>
+                  </div>
+                  <VerificationBadge status={b.verificationStatus} />
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">Recent buyer offers &amp; NDAs</h2>
+              <Link href="/dashboard/seller/offers" className="text-xs text-[var(--primary)] hover:underline">
+                Manage offers
+              </Link>
+            </div>
+            <div className="mt-4 space-y-3">
+              {offers.map((o) => (
+                <div key={o.id} className="flex items-center justify-between rounded-lg border border-[var(--border)] p-3 text-xs">
+                  <div>
+                    <p className="font-semibold">{o.businessName}</p>
+                    <p className="tabular-nums text-[var(--muted-foreground)]">{formatUsdCompact(o.offerAmountUsd)}</p>
+                  </div>
+                  <Badge variant="pending">{o.status.replaceAll("_", " ")}</Badge>
+                </div>
+              ))}
+              {ndas.slice(0, 3).map((n) => (
+                <div key={n.id} className="flex items-center justify-between rounded-lg bg-[var(--surface)] p-3 text-xs">
+                  <div>
+                    <p className="font-semibold">{n.buyerEntityName}</p>
+                    <p className="text-[var(--muted-foreground)]">NDA · {n.businessName}</p>
+                  </div>
+                  <Badge variant="neutral">{n.status.replaceAll("_", " ")}</Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

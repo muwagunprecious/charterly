@@ -1,65 +1,56 @@
-import { requireAuth } from "@/modules/auth/session";
-import { prisma } from "@/lib/db";
+"use client";
+
+import { toast } from "sonner";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getAdminNavItems } from "../layout-data";
-import { Badge, Card } from "@/components/ui/primitives";
-import { SellerNdaReviewControls } from "@/components/dashboards/seller-clients";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getAdminNav } from "../page";
+import { Badge, Button, Card } from "@/components/ui/primitives";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminNdasPage() {
-  await requireAuth(["ADMIN"]);
-  const [navItems, ndas] = await Promise.all([
-    getAdminNavItems(),
-    prisma.ndaRequest.findMany({
-      include: {
-        listing: { include: { business: true } },
-        buyer: { select: { fullName: true, email: true } },
-        signatures: { orderBy: { signedAt: "desc" }, take: 1 },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+export default function AdminNdasPage() {
+  const { businesses, ndas, reviewNda } = useDemoStore();
+  const pending = businesses.filter((b) => b.verificationStatus === "PENDING_VERIFICATION").length;
 
   return (
-    <DashboardShell
-      title="NDA Oversight"
-      subtitle="Monitor buyer qualification requests, seller approvals, signatures, expirations, and revocations."
-      roleLabel="Administrator"
-      navItems={navItems}
-    >
-      <div className="space-y-4">
-        {ndas.map((nda) => (
-          <Card key={nda.id} className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+    <DemoRoleGate requiredRole="ADMIN" demoEmail="admin@charterly.africa" label="Administrator">
+      <DashboardShell
+        title="NDA Oversight"
+        subtitle="Monitor buyer NDA requests, approvals, and signatures."
+        roleLabel="Administrator"
+        navItems={getAdminNav(pending)}
+      >
+        <div className="space-y-4">
+          {ndas.map((nda) => (
+            <Card key={nda.id} className="flex flex-wrap items-center justify-between gap-3 p-5">
               <div>
                 <h2 className="font-semibold">
-                  {nda.buyerEntityName} → {nda.listing.business.name}
+                  {nda.buyerEntityName} → {nda.businessName}
                 </h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Buyer: {nda.buyer.fullName} ({nda.buyer.email}) · Jurisdiction: {nda.buyerJurisdiction}
+                  Buyer: {nda.buyerName} ({nda.buyerEmail}) · {nda.buyerJurisdiction}
                 </p>
               </div>
-              <Badge
-                variant={
-                  nda.status === "SIGNED_ACTIVE"
-                    ? "verified"
-                    : nda.status === "REJECTED" || nda.status === "REVOKED"
-                      ? "rejected"
-                      : "pending"
-                }
-              >
-                {nda.status.replaceAll("_", " ")}
-              </Badge>
-            </div>
-            <SellerNdaReviewControls
-              ndaRequestId={nda.id}
-              status={nda.status}
-              buyerEntityName={nda.buyerEntityName}
-            />
-          </Card>
-        ))}
-      </div>
-    </DashboardShell>
+              <div className="flex items-center gap-2">
+                <Badge variant={nda.status === "SIGNED_ACTIVE" ? "verified" : "pending"}>
+                  {nda.status.replaceAll("_", " ")}
+                </Badge>
+                {nda.status === "SIGNED_ACTIVE" ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      reviewNda(nda.id, "REVOKE");
+                      toast.warning("NDA revoked");
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+          ))}
+        </div>
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

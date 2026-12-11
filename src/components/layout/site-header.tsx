@@ -15,21 +15,16 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/providers/theme-provider";
 import { useCompare } from "@/components/providers/compare-provider";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { toast } from "sonner";
 
-export interface NavUser {
-  id: string;
-  fullName: string;
-  email: string;
-  role: "BUYER" | "SELLER" | "PROFESSIONAL" | "ADMIN";
-}
-
-export function SiteHeader({ user }: { user: NavUser | null }) {
+export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { items: compareItems } = useCompare();
+  const { currentUser: user, logout } = useDemoStore();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const dashboardHref =
@@ -41,11 +36,10 @@ export function SiteHeader({ user }: { user: NavUser | null }) {
           ? "/dashboard/professional"
           : "/dashboard/buyer";
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+  function handleLogout() {
+    logout();
     toast.success("Signed out");
     router.push("/");
-    router.refresh();
   }
 
   const navLinks = [

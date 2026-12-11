@@ -1,90 +1,73 @@
+"use client";
+
 import Link from "next/link";
-import { requireAuth } from "@/modules/auth/session";
-import { prisma, decimalToNumber } from "@/lib/db";
+import { Ban, Star } from "lucide-react";
+import { toast } from "sonner";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getAdminNavItems } from "../layout-data";
-import { Badge, Card, VerificationBadge } from "@/components/ui/primitives";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getAdminNav } from "../page";
+import { Badge, Button, Card, VerificationBadge } from "@/components/ui/primitives";
 import { formatAskingRange } from "@/lib/utils";
-import { AdminListingModerationButtons } from "@/components/dashboards/admin-clients";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminBusinessesPage() {
-  await requireAuth(["ADMIN"]);
-  const [navItems, listings, reports] = await Promise.all([
-    getAdminNavItems(),
-    prisma.businessListing.findMany({
-      where: { deletedAt: null },
-      include: { business: { include: { country: true, category: true } } },
-      orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
-    }),
-    prisma.report.findMany({
-      where: { status: "OPEN" },
-      include: {
-        listing: { include: { business: true } },
-        reporter: { select: { email: true } },
-      },
-    }),
-  ]);
+export default function AdminBusinessesPage() {
+  const { businesses, toggleFeatured, toggleListingPause } = useDemoStore();
+  const pending = businesses.filter((b) => b.verificationStatus === "PENDING_VERIFICATION").length;
 
   return (
-    <DashboardShell
-      title="Marketplace Moderation"
-      subtitle="Feature high-readiness listings, suspend non-compliant listings, and review user reports."
-      roleLabel="Administrator"
-      navItems={navItems}
-    >
-      {reports.length > 0 ? (
-        <Card className="mb-6 border-amber-300 bg-[var(--status-pending-bg)] p-4">
-          <h2 className="text-sm font-semibold text-[var(--status-pending-text)]">
-            Open compliance reports ({reports.length})
-          </h2>
-          <div className="mt-2 space-y-2 text-xs">
-            {reports.map((r) => (
-              <div key={r.id} className="rounded bg-[var(--surface-elevated)] p-2.5">
-                <strong>{r.listing.business.name}</strong> — {r.reason} (reported by{" "}
-                {r.reporter.email}): {r.details}
+    <DemoRoleGate requiredRole="ADMIN" demoEmail="admin@charterly.africa" label="Administrator">
+      <DashboardShell
+        title="Marketplace Moderation"
+        subtitle="Feature high-readiness listings or pause marketplace visibility."
+        roleLabel="Administrator"
+        navItems={getAdminNav(pending)}
+      >
+        <div className="space-y-3">
+          {businesses.map((b) => (
+            <Card key={b.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href={`/businesses/${b.slug}`} className="font-semibold hover:text-[var(--primary)]">
+                    {b.name}
+                  </Link>
+                  <Badge variant="outline">{b.countryName}</Badge>
+                  <Badge variant="neutral">{b.listingStatus}</Badge>
+                  {b.featured ? <Badge variant="sage">Featured</Badge> : null}
+                </div>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                  {b.categoryName} · {formatAskingRange(b.askingPriceMinUsd, b.askingPriceMaxUsd)} · Data room{" "}
+                  {b.dataRoomReadinessPct}%
+                </p>
               </div>
-            ))}
-          </div>
-        </Card>
-      ) : null}
-
-      <div className="space-y-3">
-        {listings.map((l) => (
-          <Card key={l.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-            <div>
               <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/businesses/${l.business.slug}`}
-                  className="font-semibold hover:text-[var(--primary)]"
+                <VerificationBadge status={b.verificationStatus} />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    toggleFeatured(b.id);
+                    toast.success("Featured status updated");
+                  }}
                 >
-                  {l.business.name}
-                </Link>
-                <Badge variant="outline">{l.business.country.name}</Badge>
-                <Badge variant="neutral">{l.status}</Badge>
-                {l.featured ? <Badge variant="sage">Featured</Badge> : null}
+                  <Star className={`h-3.5 w-3.5 ${b.featured ? "fill-current" : ""}`} />
+                  {b.featured ? "Unfeature" : "Feature"}
+                </Button>
+                <Button
+                  variant={b.listingStatus === "ACTIVE" ? "danger" : "secondary"}
+                  size="sm"
+                  onClick={() => {
+                    toggleListingPause(b.id);
+                    toast.success("Listing status updated");
+                  }}
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  {b.listingStatus === "ACTIVE" ? "Pause" : "Activate"}
+                </Button>
               </div>
-              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                {l.business.category.name} ·{" "}
-                {formatAskingRange(
-                  decimalToNumber(l.askingPriceMinUsd),
-                  decimalToNumber(l.askingPriceMaxUsd)
-                )}{" "}
-                · Data room {l.dataRoomReadinessPct}%
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <VerificationBadge status={l.verificationStatus} />
-              <AdminListingModerationButtons
-                businessId={l.businessId}
-                featured={l.featured}
-                status={l.status}
-              />
-            </div>
-          </Card>
-        ))}
-      </div>
-    </DashboardShell>
+            </Card>
+          ))}
+        </div>
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

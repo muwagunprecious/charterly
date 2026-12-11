@@ -1,61 +1,46 @@
+"use client";
+
 import Link from "next/link";
-import { Bookmark } from "lucide-react";
-import { requireAuth } from "@/modules/auth/session";
-import { prisma, decimalToNumber } from "@/lib/db";
+import { Bookmark, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getBuyerNavItems } from "../layout-data";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getBuyerNav } from "../page";
 import { Badge, Button, Card, EmptyState, VerificationBadge } from "@/components/ui/primitives";
 import { formatAskingRange, formatUsdCompact } from "@/lib/utils";
-import { RemoveShortlistButton } from "@/components/dashboards/buyer-clients";
 
-export const dynamic = "force-dynamic";
-
-export default async function BuyerShortlistPage() {
-  const user = await requireAuth(["BUYER", "ADMIN"]);
-  const [navItems, saved] = await Promise.all([
-    getBuyerNavItems(user.id),
-    prisma.savedBusiness.findMany({
-      where: { userId: user.id },
-      include: {
-        listing: {
-          include: {
-            business: {
-              include: { country: true, category: true, licences: { include: { regulator: true }, take: 1 } },
-            },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+export default function BuyerShortlistPage() {
+  const { businesses, shortlistIds, toggleShortlist, notifications } = useDemoStore();
+  const saved = businesses.filter((b) => shortlistIds.includes(b.listingId));
+  const unread = notifications.filter((n) => !n.read).length;
 
   return (
-    <DashboardShell
-      title="My Shortlist"
-      subtitle="Saved licensed financial businesses under active evaluation."
-      roleLabel="Buyer / Investor"
-      navItems={navItems}
-    >
-      {saved.length === 0 ? (
-        <EmptyState
-          icon={Bookmark}
-          title="Your shortlist is empty"
-          description="Save acquisition opportunities from the marketplace to track verification status, data room readiness, and valuation ranges."
-          action={
-            <Link href="/businesses">
-              <Button>Explore businesses</Button>
-            </Link>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {saved.map((item) => {
-            const b = item.listing.business;
-            return (
-              <Card key={item.id} className="p-5">
+    <DemoRoleGate requiredRole="BUYER" demoEmail="buyer@kestrelcapital.africa" label="Buyer / Investor">
+      <DashboardShell
+        title="My Shortlist"
+        subtitle="Saved licensed financial businesses under active evaluation."
+        roleLabel="Buyer / Investor"
+        navItems={getBuyerNav(unread)}
+      >
+        {saved.length === 0 ? (
+          <EmptyState
+            icon={Bookmark}
+            title="Your shortlist is empty"
+            description="Save acquisition opportunities from the marketplace to track them here."
+            action={
+              <Link href="/businesses">
+                <Button>Explore businesses</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {saved.map((b) => (
+              <Card key={b.id} className="p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="outline">{b.country.name}</Badge>
-                  <VerificationBadge status={item.listing.verificationStatus} />
+                  <Badge variant="outline">{b.countryName}</Badge>
+                  <VerificationBadge status={b.verificationStatus} />
                 </div>
                 <Link
                   href={`/businesses/${b.slug}`}
@@ -64,46 +49,49 @@ export default async function BuyerShortlistPage() {
                   {b.name}
                 </Link>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {b.category.name} · {b.licences[0]?.regulator.name ?? "—"}
+                  {b.categoryName} · {b.regulatorName}
                 </p>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 border-y border-[var(--border)] py-3 text-xs">
                   <div>
                     <span className="text-[var(--muted-foreground)]">Revenue</span>
-                    <p className="tabular-nums font-semibold">
-                      {formatUsdCompact(decimalToNumber(item.listing.annualRevenueUsd))}
-                    </p>
+                    <p className="tabular-nums font-semibold">{formatUsdCompact(b.annualRevenueUsd)}</p>
                   </div>
                   <div>
                     <span className="text-[var(--muted-foreground)]">Profit</span>
-                    <p className="tabular-nums font-semibold">
-                      {formatUsdCompact(decimalToNumber(item.listing.netProfitUsd))}
-                    </p>
+                    <p className="tabular-nums font-semibold">{formatUsdCompact(b.netProfitUsd)}</p>
                   </div>
                   <div>
                     <span className="text-[var(--muted-foreground)]">Asking</span>
                     <p className="tabular-nums font-semibold">
-                      {formatAskingRange(
-                        decimalToNumber(item.listing.askingPriceMinUsd),
-                        decimalToNumber(item.listing.askingPriceMaxUsd)
-                      )}
+                      {formatAskingRange(b.askingPriceMinUsd, b.askingPriceMaxUsd)}
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-4 flex items-center justify-between">
-                  <RemoveShortlistButton listingId={item.listingId} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      toggleShortlist(b.listingId);
+                      toast.info("Removed from shortlist");
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Remove
+                  </Button>
                   <Link href={`/businesses/${b.slug}`}>
-                    <Button variant="outline" size="sm" className="rounded-full">
+                    <Button variant="outline" size="sm">
                       View profile
                     </Button>
                   </Link>
                 </div>
               </Card>
-            );
-          })}
-        </div>
-      )}
-    </DashboardShell>
+            ))}
+          </div>
+        )}
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

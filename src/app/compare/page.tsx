@@ -3,97 +3,31 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Scale, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { useCompare } from "@/components/providers/compare-provider";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Input,
-  VerificationBadge,
-} from "@/components/ui/primitives";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
+import { Badge, Button, Card, EmptyState, VerificationBadge } from "@/components/ui/primitives";
 import { formatAskingRange, formatNumberCompact, formatUsdCompact } from "@/lib/utils";
-
-interface ComparedBusiness {
-  listingId: string;
-  slug: string;
-  name: string;
-  countryName: string;
-  categoryName: string;
-  regulatorName: string;
-  yearEstablished: number;
-  annualRevenueUsd: number;
-  netProfitUsd: number;
-  annualTxVolumeUsd: number | null;
-  activeMerchantsCount: number | null;
-  askingPriceMinUsd: number;
-  askingPriceMaxUsd: number;
-  askingMidpointUsd: number;
-  impliedMultiple: number | null;
-  dataRoomReadinessPct: number;
-  verificationStatus: string;
-}
 
 export default function ComparePage() {
   const { items, removeItem, clearAll } = useCompare();
-  const [rows, setRows] = React.useState<ComparedBusiness[]>([]);
-  const [loading, setLoading] = React.useState(false);
-  const [groupName, setGroupName] = React.useState("");
-  const [savingGroup, setSavingGroup] = React.useState(false);
+  const { businesses } = useDemoStore();
 
-  React.useEffect(() => {
-    if (items.length === 0) {
-      return;
-    }
-    const ids = items.map((i) => i.listingId).join(",");
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (!cancelled) setLoading(true);
-    });
-    fetch(`/api/businesses/compare?ids=${encodeURIComponent(ids)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!cancelled) setRows(data.items ?? []);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [items]);
-
-  const activeRows = items.length === 0 ? [] : rows;
-
-  async function saveComparisonGroup() {
-    if (activeRows.length < 2) return;
-    setSavingGroup(true);
-    try {
-      const res = await fetch("/api/businesses/compare", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: groupName.trim() || "Saved Comparison",
-          listingIds: activeRows.map((r) => r.listingId),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Sign in as a buyer to save comparison groups");
-        return;
-      }
-      toast.success("Comparison group saved to your buyer dashboard");
-      setGroupName("");
-    } finally {
-      setSavingGroup(false);
-    }
-  }
+  const activeRows = React.useMemo(
+    () =>
+      items
+        .map((it) => businesses.find((b) => b.listingId === it.listingId))
+        .filter((b): b is NonNullable<typeof b> => Boolean(b)),
+    [items, businesses]
+  );
 
   const maxRev = activeRows.length > 1 ? Math.max(...activeRows.map((r) => r.annualRevenueUsd)) : null;
   const maxProfit = activeRows.length > 1 ? Math.max(...activeRows.map((r) => r.netProfitUsd)) : null;
-  const minAsking = activeRows.length > 1 ? Math.min(...activeRows.map((r) => r.askingMidpointUsd)) : null;
-  const maxReadiness = activeRows.length > 1 ? Math.max(...activeRows.map((r) => r.dataRoomReadinessPct)) : null;
+  const minAsking =
+    activeRows.length > 1
+      ? Math.min(...activeRows.map((r) => (r.askingPriceMinUsd + r.askingPriceMaxUsd) / 2))
+      : null;
+  const maxReadiness =
+    activeRows.length > 1 ? Math.max(...activeRows.map((r) => r.dataRoomReadinessPct)) : null;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -116,28 +50,13 @@ export default function ComparePage() {
         </div>
 
         {activeRows.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {activeRows.length >= 2 ? (
-              <div className="flex items-center gap-2">
-                <Input
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  placeholder="Comparison name..."
-                  className="h-9 w-44 text-xs"
-                />
-                <Button size="sm" onClick={saveComparisonGroup} disabled={savingGroup}>
-                  Save group
-                </Button>
-              </div>
-            ) : null}
-            <Button variant="secondary" size="sm" onClick={clearAll}>
-              Clear all
-            </Button>
-          </div>
+          <Button variant="secondary" size="sm" onClick={clearAll}>
+            Clear all
+          </Button>
         ) : null}
       </div>
 
-      {activeRows.length === 0 && !loading ? (
+      {activeRows.length === 0 ? (
         <div className="mt-8">
           <EmptyState
             icon={Scale}
@@ -187,7 +106,7 @@ export default function ComparePage() {
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Verification status</td>
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Verification</td>
                 {activeRows.map((r) => (
                   <td key={r.listingId} className="p-4">
                     <VerificationBadge status={r.verificationStatus} />
@@ -203,7 +122,7 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Year established</td>
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Established</td>
                 {activeRows.map((r) => (
                   <td key={r.listingId} className="p-4 tabular-nums">
                     {r.yearEstablished}
@@ -212,42 +131,36 @@ export default function ComparePage() {
               </tr>
               <tr>
                 <td className="p-4 font-medium text-[var(--muted-foreground)]">Annual revenue</td>
-                {rows.map((r) => {
-                  const isBest = maxRev !== null && r.annualRevenueUsd === maxRev;
-                  return (
-                    <td key={r.listingId} className="p-4 tabular-nums font-semibold">
-                      <span className="inline-flex items-center gap-1.5">
-                        {formatUsdCompact(r.annualRevenueUsd)}
-                        {isBest ? (
-                          <Badge variant="verified" className="text-[10px]">
-                            <CheckCircle2 className="h-3 w-3" /> Highest
-                          </Badge>
-                        ) : null}
-                      </span>
-                    </td>
-                  );
-                })}
+                {activeRows.map((r) => (
+                  <td key={r.listingId} className="p-4 tabular-nums font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      {formatUsdCompact(r.annualRevenueUsd)}
+                      {maxRev !== null && r.annualRevenueUsd === maxRev ? (
+                        <Badge variant="verified" className="text-[10px]">
+                          <CheckCircle2 className="h-3 w-3" /> Highest
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td className="p-4 font-medium text-[var(--muted-foreground)]">Net profit</td>
-                {rows.map((r) => {
-                  const isBest = maxProfit !== null && r.netProfitUsd === maxProfit;
-                  return (
-                    <td key={r.listingId} className="p-4 tabular-nums font-semibold">
-                      <span className="inline-flex items-center gap-1.5">
-                        {formatUsdCompact(r.netProfitUsd)}
-                        {isBest ? (
-                          <Badge variant="verified" className="text-[10px]">
-                            <CheckCircle2 className="h-3 w-3" /> Highest
-                          </Badge>
-                        ) : null}
-                      </span>
-                    </td>
-                  );
-                })}
+                {activeRows.map((r) => (
+                  <td key={r.listingId} className="p-4 tabular-nums font-semibold">
+                    <span className="inline-flex items-center gap-1.5">
+                      {formatUsdCompact(r.netProfitUsd)}
+                      {maxProfit !== null && r.netProfitUsd === maxProfit ? (
+                        <Badge variant="verified" className="text-[10px]">
+                          <CheckCircle2 className="h-3 w-3" /> Highest
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </td>
+                ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Annual tx volume</td>
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Annual volume</td>
                 {activeRows.map((r) => (
                   <td key={r.listingId} className="p-4 tabular-nums">
                     {r.annualTxVolumeUsd ? formatUsdCompact(r.annualTxVolumeUsd) : "Post-NDA"}
@@ -255,7 +168,7 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Active merchants</td>
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Merchants</td>
                 {activeRows.map((r) => (
                   <td key={r.listingId} className="p-4 tabular-nums">
                     {r.activeMerchantsCount ? formatNumberCompact(r.activeMerchantsCount) : "N/A"}
@@ -263,14 +176,14 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Asking price range</td>
-                {rows.map((r) => {
-                  const isLowest = minAsking !== null && r.askingMidpointUsd === minAsking;
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Asking range</td>
+                {activeRows.map((r) => {
+                  const mid = (r.askingPriceMinUsd + r.askingPriceMaxUsd) / 2;
                   return (
                     <td key={r.listingId} className="p-4 tabular-nums font-semibold">
                       <span className="inline-flex items-center gap-1.5">
                         {formatAskingRange(r.askingPriceMinUsd, r.askingPriceMaxUsd)}
-                        {isLowest ? (
+                        {minAsking !== null && mid === minAsking ? (
                           <Badge variant="sage" className="text-[10px]">
                             Lowest asking
                           </Badge>
@@ -289,22 +202,19 @@ export default function ComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="p-4 font-medium text-[var(--muted-foreground)]">Data room readiness</td>
-                {rows.map((r) => {
-                  const isBest = maxReadiness !== null && r.dataRoomReadinessPct === maxReadiness;
-                  return (
-                    <td key={r.listingId} className="p-4 tabular-nums">
-                      <span className="inline-flex items-center gap-1.5">
-                        {r.dataRoomReadinessPct}%
-                        {isBest ? (
-                          <Badge variant="verified" className="text-[10px]">
-                            Most complete
-                          </Badge>
-                        ) : null}
-                      </span>
-                    </td>
-                  );
-                })}
+                <td className="p-4 font-medium text-[var(--muted-foreground)]">Data room</td>
+                {activeRows.map((r) => (
+                  <td key={r.listingId} className="p-4 tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.dataRoomReadinessPct}%
+                      {maxReadiness !== null && r.dataRoomReadinessPct === maxReadiness ? (
+                        <Badge variant="verified" className="text-[10px]">
+                          Most complete
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </td>
+                ))}
               </tr>
             </tbody>
           </table>

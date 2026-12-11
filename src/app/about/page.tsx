@@ -1,16 +1,8 @@
 import { ShieldCheck, Lock, Globe2, FileCheck2 } from "lucide-react";
 import { Card } from "@/components/ui/primitives";
-import { prisma } from "@/lib/db";
+import { DEMO_COUNTRIES } from "@/lib/demo-data";
 
-export const dynamic = "force-dynamic";
-
-export default async function AboutPage() {
-  const countries = await prisma.country.findMany({
-    where: { isSupported: true },
-    include: { regulators: true },
-    orderBy: { name: "asc" },
-  });
-
+export default function AboutPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <h1 className="text-3xl font-semibold tracking-tight text-[var(--foreground)]">
@@ -36,25 +28,25 @@ export default async function AboutPage() {
           <Lock className="h-5 w-5 text-[var(--primary)]" />
           <h2 className="mt-3 text-sm font-semibold">Private Data Rooms</h2>
           <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            AES-256-GCM encrypted document storage, NDA-gated signed URLs, and revocable buyer
-            permissions with full download logging.
+            Confidential licence references and financial statements stay gated behind NDA execution
+            and revocable buyer permissions.
           </p>
         </Card>
         <Card className="p-5">
           <FileCheck2 className="h-5 w-5 text-[var(--primary)]" />
-          <h2 className="mt-3 text-sm font-semibold">Audit-Ready Governance</h2>
+          <h2 className="mt-3 text-sm font-semibold">Regulatory Transparency</h2>
           <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            Tamper-evident hash-chained audit logs covering every listing review, NDA approval,
-            signature, and indicative offer.
+            Clear change-of-control roadmaps across major central banks without implying automatic
+            licence transferability.
           </p>
         </Card>
       </div>
 
       <h2 className="mt-12 text-xl font-semibold text-[var(--foreground)]">
-        Supported regulatory jurisdictions & change-of-control frameworks
+        Supported regulatory jurisdictions &amp; change-of-control frameworks
       </h2>
       <div className="mt-4 space-y-3">
-        {countries.map((c) => (
+        {DEMO_COUNTRIES.map((c) => (
           <Card key={c.id} className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -69,11 +61,9 @@ export default async function AboutPage() {
             <p className="mt-2 text-xs font-medium text-[var(--foreground)]">
               Framework: {c.changeOfControlFramework}
             </p>
-            {c.regulators[0] ? (
-              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                Primary Regulator: {c.regulators[0].name} — {c.regulators[0].changeOfControlRules}
-              </p>
-            ) : null}
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              Primary Regulator: {c.regulatorName} — {c.regulatorRules}
+            </p>
           </Card>
         ))}
       </div>

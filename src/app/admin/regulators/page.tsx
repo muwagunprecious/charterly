@@ -1,56 +1,38 @@
-import { requireAuth } from "@/modules/auth/session";
-import { prisma } from "@/lib/db";
+"use client";
+
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getAdminNavItems } from "../layout-data";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getAdminNav } from "../page";
 import { Badge, Card } from "@/components/ui/primitives";
-import { AdminAddRegulatorForm } from "@/components/dashboards/admin-clients";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminRegulatorsPage() {
-  await requireAuth(["ADMIN"]);
-  const [navItems, regulators, countries] = await Promise.all([
-    getAdminNavItems(),
-    prisma.regulator.findMany({
-      include: { country: true, _count: { select: { licences: true } } },
-      orderBy: { name: "asc" },
-    }),
-    prisma.country.findMany({
-      where: { isSupported: true },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
-    }),
-  ]);
+export default function AdminRegulatorsPage() {
+  const { businesses, countries } = useDemoStore();
+  const pending = businesses.filter((b) => b.verificationStatus === "PENDING_VERIFICATION").length;
 
   return (
-    <DashboardShell
-      title="Financial Regulatory Authorities"
-      subtitle="Manage central banks and licensing regulators across African markets."
-      roleLabel="Administrator"
-      navItems={navItems}
-    >
-      <div className="space-y-6">
-        <AdminAddRegulatorForm countries={countries} />
+    <DemoRoleGate requiredRole="ADMIN" demoEmail="admin@charterly.africa" label="Administrator">
+      <DashboardShell
+        title="Financial Regulatory Authorities"
+        subtitle="Central banks and licensing regulators across supported African jurisdictions."
+        roleLabel="Administrator"
+        navItems={getAdminNav(pending)}
+      >
         <div className="space-y-3">
-          {regulators.map((r) => (
-            <Card key={r.id} className="p-4">
+          {countries.map((c) => (
+            <Card key={c.id} className="p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold">{r.name}</span>
-                  <Badge variant="sage">{r.shortName}</Badge>
-                  <Badge variant="outline">{r.country.name}</Badge>
+                  <span className="font-semibold">{c.regulatorName}</span>
+                  <Badge variant="sage">{c.regulatorShortName}</Badge>
+                  <Badge variant="outline">{c.name}</Badge>
                 </div>
-                <span className="text-xs text-[var(--muted-foreground)]">
-                  {r._count.licences} active licences tracked
-                </span>
               </div>
-              <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-                {r.changeOfControlRules}
-              </p>
+              <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">{c.regulatorRules}</p>
             </Card>
           ))}
         </div>
-      </div>
-    </DashboardShell>
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }

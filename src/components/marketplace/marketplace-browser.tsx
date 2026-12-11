@@ -1,28 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal, X } from "lucide-react";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { ListingCard } from "./listing-card";
-import { Button, Card, EmptyState, Input, Select, SkeletonCard } from "@/components/ui/primitives";
-import type { PublicListingCardDto } from "@/modules/businesses/listing.service";
+import { Button, Card, EmptyState, Input, Select } from "@/components/ui/primitives";
 
-interface FilterOptions {
-  countries: Array<{ code: string; name: string }>;
-  categories: Array<{ slug: string; name: string }>;
-}
-
-export function MarketplaceBrowser({
-  initialItems,
-  initialTotal,
-  options,
-}: {
-  initialItems: PublicListingCardDto[];
-  initialTotal: number;
-  options: FilterOptions;
-}) {
-  const router = useRouter();
+export function MarketplaceBrowser() {
   const searchParams = useSearchParams();
+  const { businesses, countries, categories } = useDemoStore();
 
   const [q, setQ] = React.useState(searchParams.get("q") ?? "");
   const [country, setCountry] = React.useState(searchParams.get("country") ?? "ALL");
@@ -34,51 +21,40 @@ export function MarketplaceBrowser({
   const [minYear, setMinYear] = React.useState(searchParams.get("minYear") ?? "");
   const [showAdvanced, setShowAdvanced] = React.useState(false);
 
-  const [items, setItems] = React.useState<PublicListingCardDto[]>(initialItems);
-  const [totalCount, setTotalCount] = React.useState(initialTotal);
-  const [page, setPage] = React.useState(1);
-  const [totalPages, setTotalPages] = React.useState(Math.max(1, Math.ceil(initialTotal / 12)));
-  const [loading, setLoading] = React.useState(false);
+  const filtered = React.useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const list = businesses.filter((b) => {
+      if (b.listingStatus !== "ACTIVE") return false;
+      if (verifiedOnly && b.verificationStatus !== "VERIFIED") return false;
+      if (country !== "ALL" && b.countryCode !== country) return false;
+      if (category !== "ALL" && b.categorySlug !== category) return false;
+      if (minReadiness && b.dataRoomReadinessPct < Number(minReadiness)) return false;
+      if (minYear && b.yearEstablished < Number(minYear)) return false;
 
-  const fetchListings = React.useCallback(
-    async (targetPage = 1) => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (q.trim()) params.set("q", q.trim());
-        if (country !== "ALL") params.set("country", country);
-        if (category !== "ALL") params.set("category", category);
-        if (priceBand !== "ALL") params.set("priceBand", priceBand);
-        if (sort !== "featured") params.set("sort", sort);
-        if (verifiedOnly) params.set("verifiedOnly", "true");
-        if (minReadiness) params.set("minReadiness", minReadiness);
-        if (minYear) params.set("minYear", minYear);
-        params.set("page", String(targetPage));
-
-        const queryStr = params.toString();
-        router.replace(queryStr ? `/businesses?${queryStr}` : "/businesses", { scroll: false });
-
-        const res = await fetch(`/api/businesses?${queryStr}`);
-        if (res.ok) {
-          const data = await res.json();
-          setItems(data.items);
-          setTotalCount(data.totalCount);
-          setPage(data.page);
-          setTotalPages(data.totalPages);
-        }
-      } finally {
-        setLoading(false);
+      if (priceBand !== "ALL") {
+        if (priceBand === "UNDER_1M" && b.askingPriceMaxUsd > 1_000_000) return false;
+        if (priceBand === "1M_5M" && (b.askingPriceMinUsd < 1_000_000 || b.askingPriceMaxUsd > 5_000_000)) return false;
+        if (priceBand === "5M_10M" && (b.askingPriceMinUsd < 5_000_000 || b.askingPriceMaxUsd > 10_000_000)) return false;
+        if (priceBand === "10M_25M" && (b.askingPriceMinUsd < 10_000_000 || b.askingPriceMaxUsd > 25_000_000)) return false;
+        if (priceBand === "25M_PLUS" && b.askingPriceMaxUsd <= 25_000_000) return false;
       }
-    },
-    [q, country, category, priceBand, sort, verifiedOnly, minReadiness, minYear, router]
-  );
 
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchListings(1);
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [fetchListings]);
+      if (query) {
+        const hay = `${b.name} ${b.summary} ${b.countryName} ${b.categoryName} ${b.regulatorName} ${b.regulatorShortName}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sort === "recent") return b.publishedAt.localeCompare(a.publishedAt);
+      if (sort === "price_asc") return a.askingPriceMinUsd - b.askingPriceMinUsd;
+      if (sort === "price_desc") return b.askingPriceMaxUsd - a.askingPriceMaxUsd;
+      if (sort === "revenue_desc") return b.annualRevenueUsd - a.annualRevenueUsd;
+      if (sort === "profit_desc") return b.netProfitUsd - a.netProfitUsd;
+      return Number(b.featured) - Number(a.featured);
+    });
+  }, [businesses, q, country, category, priceBand, sort, verifiedOnly, minReadiness, minYear]);
 
   function resetFilters() {
     setQ("");
@@ -93,11 +69,10 @@ export function MarketplaceBrowser({
 
   return (
     <div>
-      {/* Search & Primary Filters */}
       <Card className="p-4 sm:p-5">
         <div className="grid gap-3 md:grid-cols-12">
           <div className="relative md:col-span-5">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[var(--muted-foreground)]" />
+            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-[var(--muted-foreground)]" />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -108,13 +83,9 @@ export function MarketplaceBrowser({
           </div>
 
           <div className="md:col-span-3">
-            <Select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              aria-label="Filter by licence category"
-            >
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="ALL">All licence types</option>
-              {options.categories.map((cat) => (
+              {categories.map((cat) => (
                 <option key={cat.slug} value={cat.slug}>
                   {cat.name}
                 </option>
@@ -123,13 +94,9 @@ export function MarketplaceBrowser({
           </div>
 
           <div className="md:col-span-2">
-            <Select
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              aria-label="Filter by country"
-            >
+            <Select value={country} onChange={(e) => setCountry(e.target.value)}>
               <option value="ALL">All countries</option>
-              {options.countries.map((c) => (
+              {countries.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
                 </option>
@@ -138,11 +105,7 @@ export function MarketplaceBrowser({
           </div>
 
           <div className="md:col-span-2">
-            <Select
-              value={priceBand}
-              onChange={(e) => setPriceBand(e.target.value)}
-              aria-label="Filter by asking price"
-            >
+            <Select value={priceBand} onChange={(e) => setPriceBand(e.target.value)}>
               <option value="ALL">Any price</option>
               <option value="UNDER_1M">Under $1M</option>
               <option value="1M_5M">$1M–$5M</option>
@@ -188,7 +151,7 @@ export function MarketplaceBrowser({
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-[var(--muted-foreground)]">
-              {totalCount} {totalCount === 1 ? "listing" : "listings"}
+              {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
             </span>
             <Select
               value={sort}
@@ -234,15 +197,7 @@ export function MarketplaceBrowser({
         ) : null}
       </Card>
 
-      {/* Results Grid */}
-      {loading ? (
-        <div className="mt-6 grid gap-5 md:grid-cols-2">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-        </div>
-      ) : items.length === 0 ? (
+      {filtered.length === 0 ? (
         <div className="mt-6">
           <EmptyState
             title="No matching licensed businesses"
@@ -251,37 +206,12 @@ export function MarketplaceBrowser({
           />
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 md:grid-cols-2">
-          {items.map((listing) => (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          {filtered.map((listing) => (
             <ListingCard key={listing.listingId} listing={listing} />
           ))}
         </div>
       )}
-
-      {/* Pagination */}
-      {totalPages > 1 ? (
-        <div className="mt-8 flex items-center justify-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => fetchListings(page - 1)}
-          >
-            Previous
-          </Button>
-          <span className="px-3 text-xs text-[var(--muted-foreground)]">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => fetchListings(page + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }

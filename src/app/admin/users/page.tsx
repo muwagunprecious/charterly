@@ -1,61 +1,41 @@
-import { requireAuth } from "@/modules/auth/session";
-import { prisma } from "@/lib/db";
+"use client";
+
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getAdminNavItems } from "../layout-data";
+import { DemoRoleGate } from "@/components/dashboards/demo-gate";
+import { getAdminNav } from "../page";
 import { Badge, Card } from "@/components/ui/primitives";
-import { AdminUserControls } from "@/components/dashboards/admin-clients";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminUsersPage() {
-  await requireAuth(["ADMIN"]);
-  const [navItems, users] = await Promise.all([
-    getAdminNavItems(),
-    prisma.user.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        buyerProfile: true,
-        sellerProfile: true,
-        professionalProfile: true,
-      },
-      take: 100,
-    }),
-  ]);
+export default function AdminUsersPage() {
+  const { users, businesses } = useDemoStore();
+  const pending = businesses.filter((b) => b.verificationStatus === "PENDING_VERIFICATION").length;
 
   return (
-    <DashboardShell
-      title="User Management & KYC/KYB"
-      subtitle="Verify buyer/seller onboarding profiles, review account status, and suspend compromised accounts."
-      roleLabel="Administrator"
-      navItems={navItems}
-    >
-      <div className="space-y-3">
-        {users.map((u) => {
-          const kycStatus =
-            u.buyerProfile?.kycStatus ??
-            u.sellerProfile?.kybStatus ??
-            u.professionalProfile?.employerStatus ??
-            "N/A";
-          return (
+    <DemoRoleGate requiredRole="ADMIN" demoEmail="admin@charterly.africa" label="Administrator">
+      <DashboardShell
+        title="User Management & KYC/KYB"
+        subtitle="Demonstration sandbox accounts and onboarding roles."
+        roleLabel="Administrator"
+        navItems={getAdminNav(pending)}
+      >
+        <div className="space-y-3">
+          {users.map((u) => (
             <Card key={u.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{u.fullName}</span>
                   <Badge variant="sage">{u.role}</Badge>
-                  <Badge variant={u.status === "SUSPENDED" ? "rejected" : "verified"}>
-                    {u.status}
-                  </Badge>
+                  <Badge variant="verified">{u.status}</Badge>
                 </div>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {u.email} · KYC/KYB: <strong>{kycStatus}</strong> · Joined{" "}
-                  {u.createdAt.toLocaleDateString()}
+                  {u.email} · {u.companyName} · KYC: {u.kycStatus}
                 </p>
               </div>
-              <AdminUserControls userId={u.id} currentStatus={u.status} />
+              <span className="text-xs text-[var(--muted-foreground)]">Joined {u.createdAt}</span>
             </Card>
-          );
-        })}
-      </div>
-    </DashboardShell>
+          ))}
+        </div>
+      </DashboardShell>
+    </DemoRoleGate>
   );
 }
